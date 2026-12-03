@@ -1,0 +1,115 @@
+# PLAN — My Shipyard
+
+Milestone M0–M6 dari `docs/BRIEF.md` §6, dipecah menjadi task < 1 jam. Tiap task selesai hanya jika `npm run check` lulus dan sudah di-commit. Milestone selesai hanya jika Definition of Done (DoD) lulus semua.
+
+---
+
+## M0 – Fondasi
+DoD: `npm run dev` membuka layar judul; 1 unit test & 1 E2E test lulus; CI GitHub Actions hijau.
+
+- [x] M0.1 `git init`, salin brief ke `docs/BRIEF.md`, `CLAUDE.md`, `docs/PLAN.md`, `docs/DECISIONS.md`
+- [x] M0.2 `package.json` (script wajib §7.1, engines), `.nvmrc`, `.gitignore`, `.editorconfig`
+- [x] M0.3 Vite + React + TypeScript strict (`tsconfig` app/node, `noUncheckedIndexedAccess`)
+- [x] M0.4 Tailwind CSS v4 + tema warna "ruang kendali" (navy/baja/oranye keselamatan)
+- [x] M0.5 ESLint (flat, type-aware, 0 warning) + Prettier
+- [x] M0.6 i18n: `id.json`, `en.json`, `t()`, `formatMoney()`, pilihan bahasa diingat
+- [x] M0.7 Layar judul (Game Baru / Muat / Bahasa) — tombol belum aktif
+- [x] M0.8 Vitest + unit test i18n/formatMoney
+- [x] M0.9 Playwright + E2E: layar judul tampil, ganti bahasa, tanpa error console
+- [x] M0.10 GitHub Actions CI: `npm ci`, `npm run check`, `npm run e2e`
+- [ ] M0.11 CI hijau di GitHub (butuh remote repo dari pemilik)
+
+## M1 – Engine inti
+DoD: test determinisme 365 tick lulus; kas berkurang sesuai biaya harian.
+
+- [ ] M1.1 `engine/rng.ts` mulberry32, state RNG serializable + test distribusi & reproduksi
+- [ ] M1.2 `engine/types.ts`: `GameState` sesuai §4.3 (tipe Region, ShipType, Material, dll.)
+- [ ] M1.3 `data/` awal: `locations.ts` (Batam), `economy.ts` (modal awal USD 20 jt, gaji per peran), `facilities.ts`
+- [ ] M1.4 `engine/newGame.ts`: `createNewGame(seed, companyName)` + test
+- [ ] M1.5 `engine/finance.ts`: biaya harian (gaji + fasilitas), ledger, pemangkasan 24 bulan + test
+- [ ] M1.6 `engine/tick.ts` (hari+1, finance, RNG) + `engine/actions.ts` (`applyAction` dasar) + test
+- [ ] M1.7 Test determinisme: seed + action sama → state identik setelah 365 tick
+- [ ] M1.8 `store/gameStore.ts` (Zustand+Immer): loop waktu Pause/1x/3x/10x, auto-pause
+- [ ] M1.9 Layar Dashboard minimal + top bar (kas, tanggal, kecepatan) + pintasan Spasi/1–4
+
+## M2 – Kontrak & produksi
+DoD: bisa menang tender tugboat dan menyerahkannya; uang cair sesuai tabel 3.5 (dites).
+
+- [ ] M2.1 `data/ships.ts` (tabel 3.4) + `data/contracts.ts` (tahap & persentase 3.5, repair 50/50)
+- [ ] M2.2 `data/owners.ts` + `data/competitors.ts` (fiktif)
+- [ ] M2.3 Generator tender (2–4/minggu, berlaku 14 hari) + test
+- [ ] M2.4 Rumus peluang menang (`engine/tender.ts`) + pesaing AI + test
+- [ ] M2.5 Action tawar/terima/tolak tender + resolusi tender + test
+- [ ] M2.6 Material & inventori + harga baja random walk + pemesanan + test
+- [ ] M2.7 Produksi New Building: 6 tahap, progres harian, berhenti tanpa material + test
+- [ ] M2.8 Pembayaran bertahap 10/15/20/20/35 + penalti terlambat + test
+- [ ] M2.9 Repair: kontrak 7–45 hari, 50/50, temuan tambahan & variation order + test
+- [ ] M2.10 Alokasi dock/slipway (repair vs NB berebut) + test
+- [ ] M2.11 Hubungan pemilik kapal (0–100) + test
+- [ ] M2.12 Test skenario: menang tender tugboat → serahkan → total uang cair = 100% kontrak
+- [ ] M2.13 UI sementara: daftar tender + form tawaran + daftar proyek
+
+## M3 – UI lengkap
+DoD: semua layar terhubung ke state; tidak ada error di console.
+
+- [ ] M3.1 Pasang PixiJS; `render/IsoMap`: grid isometrik 48×32, laut di satu sisi, kamera pan/zoom
+- [ ] M3.2 `data/buildings.ts` (ukuran petak, biaya 3.7, rumus gedung kantor)
+- [ ] M3.3 Engine penempatan: valid/invalid (garis air, jalan, tumpang tindih) + test
+- [ ] M3.4 Mode bangun: pilih, pratinjau hijau/merah, tempat, putar
+- [ ] M3.5 Pindah, jual (refund 50%), upgrade di tempat
+- [ ] M3.6 Jalan + konektivitas + test
+- [ ] M3.7 Jangkauan utilitas (listrik, udara, HSE) + overlay + test
+- [ ] M3.8 Shell aplikasi: navigasi 8 layar, top bar selalu terlihat, tombol simpan
+- [ ] M3.9 Layar Tender (filter, detail, estimasi peluang)
+- [ ] M3.10 Layar Proyek + Gantt per dock
+- [ ] M3.11 Layar Keuangan (Recharts arus kas, laba rugi, harga material)
+- [ ] M3.12 Layar Tenaga Kerja, Riset, Dunia (kerangka terhubung state)
+- [ ] M3.13 Notifikasi/toast + peringatan kuning/merah
+- [ ] M3.14 Panel gedung saat diklik
+- [ ] M3.15 E2E: kunjungi semua layar tanpa error console
+
+## M4 – Kedalaman
+DoD: simulasi 3 tahun otomatis (bot sederhana) tanpa crash; save–load menghasilkan state identik.
+
+- [ ] M4.1 `data/departments.ts`: 22 departemen, efek per level + test efek
+- [ ] M4.2 Level gedung dibatasi level kantor pusat + test
+- [ ] M4.3 Kepala departemen (fiktif) dengan sifat + rekrut + test
+- [ ] M4.4 Aliran logistik: jarak gudang→fabrikasi→blok→dock memengaruhi kecepatan + test
+- [ ] M4.5 Tenaga kerja: rekrut/PHK, skill, moral, lembur, mogok + test
+- [ ] M4.6 HSE & kecelakaan (dock berhenti 3–10 hari) + test
+- [ ] M4.7 Pinjaman 3 tier, limit, bunga harian + test
+- [ ] M4.8 Reputasi per wilayah + test
+- [ ] M4.9 `data/events.ts` 15 event + mesin event (syarat, peluang, pilihan, efek) + test
+- [ ] M4.10 Kondisi kalah: kas negatif 60 hari + test
+- [ ] M4.11 Save/load: 3 slot + autosave 30 hari, `migrate()`, save rusak tidak crash + test
+- [ ] M4.12 Ekspor/impor save `.json`
+- [ ] M4.13 Bot sederhana + test simulasi 3 tahun (tanpa exception, tanpa NaN, tanpa negatif mustahil)
+- [ ] M4.14 Test save→load→state identik; E2E simpan/muat ulang halaman
+- [ ] M4.15 UI untuk departemen, pekerja, pinjaman, event (modal pilihan)
+
+## M5 – Konten & polish
+DoD: tester baru menyelesaikan kapal pertama < 15 menit; catatan balancing di `docs/BALANCING.md`.
+
+- [ ] M5.1 Level galangan 1–20 + XP + unlock + test
+- [ ] M5.2 Misi harian/mingguan + pencapaian + test
+- [ ] M5.3 Dekorasi & skor kesan
+- [ ] M5.4 Riset: 12–15 node, 3 cabang + test
+- [ ] M5.5 6 lokasi internasional + ekspansi + test
+- [ ] M5.6 Mode Karier (target bertingkat) & Sandbox
+- [ ] M5.7 Animasi peta: pekerja, forklift/truk, crane, kapal tumbuh, siang-malam, cuaca
+- [ ] M5.8 Tutorial interaktif 7 langkah (bisa dilewati)
+- [ ] M5.9 Tooltip istilah maritim
+- [ ] M5.10 Audio opsional + mute diingat
+- [ ] M5.11 Balancing pass dengan bot + `docs/BALANCING.md`
+- [ ] M5.12 Uji performa: 10x, 20 proyek, 500 objek ≥ 50 fps
+- [ ] M5.13 Playtest: kapal pertama < 15 menit
+
+## M6 – Rilis
+DoD: checklist "Deploy tanpa error" (§7.5) lulus 100%; URL produksi bisa dibuka.
+
+- [ ] M6.1 Optimasi bundle (code splitting PixiJS/Recharts), < 500 KB gzip awal
+- [ ] M6.2 Meta tag, favicon, halaman 404, judul
+- [ ] M6.3 Pemeriksaan WCAG AA & navigasi keyboard
+- [ ] M6.4 `wrangler.jsonc` + wrangler devDependency + README
+- [ ] M6.5 Jalankan checklist §7.5 (lokal, Lighthouse, lintas browser)
+- [ ] M6.6 Pemilik: `npx wrangler login` & deploy (instruksi diberikan), smoke test di URL produksi
