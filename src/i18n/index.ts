@@ -55,3 +55,20 @@ export function formatMoney(lang: Lang, usd: number): string {
   }).format(value);
   return `${sign}USD ${number}${scale ? scale.suffix : ''}`;
 }
+
+/** Tanggal game, mis. `1 Jan 2027` / `Jan 1, 2027`. */
+export function formatGameDate(
+  lang: Lang,
+  date: { year: number; month: number; dayOfMonth: number },
+): string {
+  return new Intl.DateTimeFormat(LOCALES[lang], {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(date.year, date.month - 1, date.dayOfMonth)));
+}
+
+export function formatNumber(lang: Lang, value: number): string {
+  return new Intl.NumberFormat(LOCALES[lang]).format(value);
+}

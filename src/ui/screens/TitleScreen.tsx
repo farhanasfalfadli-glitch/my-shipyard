@@ -1,14 +1,29 @@
-import { STARTING_CASH_USD, STARTING_CITY } from '../../data/economy';
-import { LANGS, formatMoney, type Lang, type MessageKey } from '../../i18n';
+import { useState, type SyntheticEvent } from 'react';
+import {
+  COMPANY_NAME_MAX_LENGTH,
+  DEFAULT_COMPANY_NAME,
+  STARTING_CASH_USD,
+  STARTING_LOCATION,
+} from '../../data/economy';
+import { LOCATIONS } from '../../data/locations';
+import { LANGS, formatMoney } from '../../i18n';
+import { useLang } from '../../i18n/langStore';
 import { Button } from '../components/Button';
 
 interface TitleScreenProps {
-  lang: Lang;
-  onLangChange: (lang: Lang) => void;
-  t: (key: MessageKey, params?: Readonly<Record<string, string | number>>) => string;
+  onStart: (companyName: string) => void;
 }
 
-export function TitleScreen({ lang, onLangChange, t }: TitleScreenProps) {
+export function TitleScreen({ onStart }: TitleScreenProps) {
+  const { lang, setLang, t } = useLang();
+  const [showForm, setShowForm] = useState(false);
+  const [name, setName] = useState(DEFAULT_COMPANY_NAME);
+
+  const submit = (e: SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    onStart(name);
+  };
+
   return (
     <main className="relative flex min-h-full flex-col items-center justify-center overflow-hidden px-6 py-12">
       <ShipyardSkyline />
@@ -23,18 +38,58 @@ export function TitleScreen({ lang, onLangChange, t }: TitleScreenProps) {
         <p className="mt-2 text-sm text-steel-400">
           {t('title.startingCapital', {
             amount: formatMoney(lang, STARTING_CASH_USD),
-            city: STARTING_CITY,
+            city: LOCATIONS[STARTING_LOCATION].name,
           })}
         </p>
 
-        <nav className="mt-10 flex w-full flex-col gap-3" aria-label={t('app.title')}>
-          <Button disabled title={t('title.comingSoon')}>
-            {t('title.newGame')}
-          </Button>
-          <Button variant="secondary" disabled title={t('title.comingSoon')}>
-            {t('title.loadGame')}
-          </Button>
-        </nav>
+        {showForm ? (
+          <form
+            onSubmit={submit}
+            className="mt-10 flex w-full flex-col gap-3 rounded-lg border border-navy-700 bg-navy-900/90 p-5 text-left"
+          >
+            <h2 className="text-lg font-bold text-white">{t('newGame.heading')}</h2>
+            <label htmlFor="company-name" className="text-sm text-steel-300">
+              {t('newGame.companyName')}
+            </label>
+            <input
+              id="company-name"
+              value={name}
+              maxLength={COMPANY_NAME_MAX_LENGTH}
+              onChange={(e) => {
+                setName(e.target.value);
+              }}
+              autoFocus
+              className="rounded-md border border-steel-500 bg-navy-950 px-3 py-2 text-white focus:border-safety-400"
+            />
+            <div className="mt-2 flex gap-3">
+              <Button
+                variant="secondary"
+                className="flex-1"
+                onClick={() => {
+                  setShowForm(false);
+                }}
+              >
+                {t('newGame.back')}
+              </Button>
+              <Button type="submit" className="flex-1">
+                {t('newGame.start')}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <nav className="mt-10 flex w-full flex-col gap-3" aria-label={t('app.title')}>
+            <Button
+              onClick={() => {
+                setShowForm(true);
+              }}
+            >
+              {t('title.newGame')}
+            </Button>
+            <Button variant="secondary" disabled title={t('title.comingSoon')}>
+              {t('title.loadGame')}
+            </Button>
+          </nav>
+        )}
 
         <fieldset className="mt-8 flex items-center gap-2">
           <legend className="sr-only">{t('title.language')}</legend>
@@ -44,7 +99,7 @@ export function TitleScreen({ lang, onLangChange, t }: TitleScreenProps) {
               type="button"
               aria-pressed={code === lang}
               onClick={() => {
-                onLangChange(code);
+                setLang(code);
               }}
               className={`rounded px-3 py-1.5 text-sm transition-colors ${
                 code === lang
