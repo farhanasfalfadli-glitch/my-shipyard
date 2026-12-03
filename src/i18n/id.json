@@ -1,0 +1,12 @@
+{
+  "app.title": "My Shipyard",
+  "app.tagline": "Bangun galangan kapal, menangkan kontrak, kuasai lautan.",
+  "title.newGame": "Game Baru",
+  "title.loadGame": "Muat Game",
+  "title.language": "Bahasa",
+  "title.comingSoon": "Segera hadir",
+  "title.startingCapital": "Modal awal {amount} · Galangan pertama di {city}",
+  "title.smallScreen": "Paling nyaman dimainkan di desktop (minimal 1280×720).",
+  "lang.id": "Bahasa Indonesia",
+  "lang.en": "English"
+}

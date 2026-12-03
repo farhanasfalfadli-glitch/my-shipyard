@@ -1,0 +1,12 @@
+{
+  "app.title": "My Shipyard",
+  "app.tagline": "Build a shipyard, win contracts, rule the seas.",
+  "title.newGame": "New Game",
+  "title.loadGame": "Load Game",
+  "title.language": "Language",
+  "title.comingSoon": "Coming soon",
+  "title.startingCapital": "Starting capital {amount} · First yard in {city}",
+  "title.smallScreen": "Best played on desktop (at least 1280×720).",
+  "lang.id": "Bahasa Indonesia",
+  "lang.en": "English"
+}
