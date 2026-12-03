@@ -22,15 +22,15 @@ DoD: `npm run dev` membuka layar judul; 1 unit test & 1 E2E test lulus; CI GitHu
 ## M1 – Engine inti
 DoD: test determinisme 365 tick lulus; kas berkurang sesuai biaya harian.
 
-- [ ] M1.1 `engine/rng.ts` mulberry32, state RNG serializable + test distribusi & reproduksi
-- [ ] M1.2 `engine/types.ts`: `GameState` sesuai §4.3 (tipe Region, ShipType, Material, dll.)
-- [ ] M1.3 `data/` awal: `locations.ts` (Batam), `economy.ts` (modal awal USD 20 jt, gaji per peran), `facilities.ts`
-- [ ] M1.4 `engine/newGame.ts`: `createNewGame(seed, companyName)` + test
-- [ ] M1.5 `engine/finance.ts`: biaya harian (gaji + fasilitas), ledger, pemangkasan 24 bulan + test
-- [ ] M1.6 `engine/tick.ts` (hari+1, finance, RNG) + `engine/actions.ts` (`applyAction` dasar) + test
-- [ ] M1.7 Test determinisme: seed + action sama → state identik setelah 365 tick
-- [ ] M1.8 `store/gameStore.ts` (Zustand+Immer): loop waktu Pause/1x/3x/10x, auto-pause
-- [ ] M1.9 Layar Dashboard minimal + top bar (kas, tanggal, kecepatan) + pintasan Spasi/1–4
+- [x] M1.1 `engine/rng.ts` mulberry32, state RNG serializable + test distribusi & reproduksi
+- [x] M1.2 `engine/types.ts`: `GameState` sesuai §4.3 (tipe Region, ShipType, Material, dll.)
+- [x] M1.3 `data/` awal: `locations.ts` (6 lokasi, Batam aktif), `economy.ts`, `roles.ts`, `facilities.ts`, `market.ts`, `time.ts`
+- [x] M1.4 `engine/newGame.ts`: `createNewGame(seed, companyName)` + test
+- [x] M1.5 `engine/finance.ts`: biaya harian (gaji + fasilitas), ledger, pemangkasan 24 bulan + test
+- [x] M1.6 `engine/tick.ts` (hari+1, biaya, harga baja random walk, peringatan kas, tutup buku bulanan) + `engine/actions.ts` (rekrut/PHK/ganti nama) + test
+- [x] M1.7 Test determinisme: seed + action sama → state identik setelah 365 tick
+- [x] M1.8 `store/gameStore.ts` (Zustand+Immer): loop waktu Pause/1x/3x/10x, auto-pause
+- [x] M1.9 Layar Dashboard minimal + top bar (kas, tanggal, kecepatan) + pintasan Spasi/1–4
 
 ## M2 – Kontrak & produksi
 DoD: bisa menang tender tugboat dan menyerahkannya; uang cair sesuai tabel 3.5 (dites).
@@ -40,7 +40,7 @@ DoD: bisa menang tender tugboat dan menyerahkannya; uang cair sesuai tabel 3.5 (
 - [ ] M2.3 Generator tender (2–4/minggu, berlaku 14 hari) + test
 - [ ] M2.4 Rumus peluang menang (`engine/tender.ts`) + pesaing AI + test
 - [ ] M2.5 Action tawar/terima/tolak tender + resolusi tender + test
-- [ ] M2.6 Material & inventori + harga baja random walk + pemesanan + test
+- [ ] M2.6 Material & inventori + pemesanan + hedging harga baja + test (random walk baja sudah ada di M1)
 - [ ] M2.7 Produksi New Building: 6 tahap, progres harian, berhenti tanpa material + test
 - [ ] M2.8 Pembayaran bertahap 10/15/20/20/35 + penalti terlambat + test
 - [ ] M2.9 Repair: kontrak 7–45 hari, 50/50, temuan tambahan & variation order + test
