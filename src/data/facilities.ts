@@ -58,3 +58,12 @@ export const STARTING_FACILITIES: readonly { kind: FacilityKind; level: number }
   { kind: 'warehouse', level: 1 },
   { kind: 'headOffice', level: 1 },
 ];
+
+/** Peringkat slipway/dock: kapal bisa dikerjakan di fasilitas dengan peringkat ≥ syaratnya. */
+export const BERTH_RANK: Partial<Record<FacilityKind, number>> = {
+  slipwayS: 1,
+  slipwayM: 2,
+  drydockM: 3,
+  drydockL: 4,
+  drydockXL: 5,
+};
