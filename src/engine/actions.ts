@@ -1,0 +1,76 @@
+import { produce } from 'immer';
+import {
+  DEFAULT_MORALE,
+  HIRING_COST_PER_WORKER_USD,
+  MAX_WORKERS_PER_ACTION,
+  ROLES,
+  SEVERANCE_DAYS,
+} from '../data/roles';
+import { dailyWageOf, postTransaction } from './finance';
+import { addLog } from './log';
+import { sanitizeCompanyName } from './newGame';
+import type { GameState, PlayerAction, Role } from './types';
+
+function isValidCount(count: number): boolean {
+  return Number.isInteger(count) && count > 0 && count <= MAX_WORKERS_PER_ACTION;
+}
+
+function headquarters(state: GameState) {
+  const hq = state.locations[0];
+  if (hq === undefined) throw new Error('Game tidak punya lokasi');
+  return hq;
+}
+
+function findGroup(state: GameState, role: Role) {
+  const hq = headquarters(state);
+  return state.workforce.find((g) => g.locationId === hq && g.role === role);
+}
+
+/**
+ * Terapkan aksi pemain. Fungsi murni.
+ * Aksi tidak valid mengembalikan state yang SAMA (referensi identik), sehingga UI tahu tidak ada perubahan.
+ */
+export function applyAction(state: GameState, action: PlayerAction): GameState {
+  switch (action.type) {
+    case 'hire': {
+      if (!isValidCount(action.count)) return state;
+      return produce(state, (draft) => {
+        const existing = findGroup(draft, action.role);
+        if (existing) {
+          existing.count += action.count;
+        } else {
+          draft.workforce.push({
+            locationId: headquarters(draft),
+            role: action.role,
+            count: action.count,
+            skill: ROLES[action.role].defaultSkill,
+            morale: DEFAULT_MORALE,
+          });
+        }
+        postTransaction(draft, 'hiring', -HIRING_COST_PER_WORKER_USD * action.count);
+        addLog(draft, 'hired', { role: action.role, count: action.count });
+      });
+    }
+    case 'fire': {
+      const group = findGroup(state, action.role);
+      if (!isValidCount(action.count) || !group || group.count === 0) return state;
+      const count = Math.min(action.count, group.count);
+      return produce(state, (draft) => {
+        const g = findGroup(draft, action.role);
+        if (!g) return;
+        const severance = dailyWageOf({ ...g, count }) * SEVERANCE_DAYS;
+        g.count -= count;
+        postTransaction(draft, 'severance', -severance);
+        addLog(draft, 'fired', { role: action.role, count });
+      });
+    }
+    case 'renameCompany': {
+      const name = sanitizeCompanyName(action.name);
+      if (name === state.company.name) return state;
+      return produce(state, (draft) => {
+        draft.company.name = name;
+        addLog(draft, 'renamed', { name });
+      });
+    }
+  }
+}
