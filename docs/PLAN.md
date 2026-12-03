@@ -17,7 +17,7 @@ DoD: `npm run dev` membuka layar judul; 1 unit test & 1 E2E test lulus; CI GitHu
 - [x] M0.8 Vitest + unit test i18n/formatMoney
 - [x] M0.9 Playwright + E2E: layar judul tampil, ganti bahasa, tanpa error console
 - [x] M0.10 GitHub Actions CI: `npm ci`, `npm run check`, `npm run e2e`
-- [ ] M0.11 CI hijau di GitHub (butuh remote repo dari pemilik)
+- [x] M0.11 CI hijau di GitHub (run 47125036778, 2026-12-03)
 
 ## M1 – Engine inti
 DoD: test determinisme 365 tick lulus; kas berkurang sesuai biaya harian.
