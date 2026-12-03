@@ -7,6 +7,8 @@ import {
   SEVERANCE_DAYS,
 } from '../data/roles';
 import { dailyWageOf, postTransaction } from './finance';
+import { isValidOrderQuantity, orderCost, placeOrder } from './materials';
+import { bidBlocker, isBidWithinLimits } from './tender';
 import { addLog } from './log';
 import { sanitizeCompanyName } from './newGame';
 import type { GameState, PlayerAction, Role } from './types';
@@ -62,6 +64,53 @@ export function applyAction(state: GameState, action: PlayerAction): GameState {
         g.count -= count;
         postTransaction(draft, 'severance', -severance);
         addLog(draft, 'fired', { role: action.role, count });
+      });
+    }
+    case 'bid': {
+      const tender = state.tenders.find((t) => t.id === action.tenderId);
+      const bid = { priceUsd: action.priceUsd, durationDays: action.durationDays };
+      if (!tender || bidBlocker(state, tender) !== null || !isBidWithinLimits(tender, bid)) {
+        return state;
+      }
+      return produce(state, (draft) => {
+        const t = draft.tenders.find((x) => x.id === action.tenderId);
+        if (t) t.bid = bid;
+      });
+    }
+    case 'withdrawBid': {
+      const tender = state.tenders.find((t) => t.id === action.tenderId);
+      if (!tender?.bid) return state;
+      return produce(state, (draft) => {
+        const t = draft.tenders.find((x) => x.id === action.tenderId);
+        if (t) t.bid = null;
+      });
+    }
+    case 'orderMaterial': {
+      if (!isValidOrderQuantity(action.quantity)) return state;
+      if (orderCost(state, action.material, action.quantity) > state.company.cash) return state;
+      return produce(state, (draft) => {
+        placeOrder(draft, action.material, action.quantity);
+      });
+    }
+    case 'answerVariation': {
+      const project = state.projects.find((p) => p.id === action.projectId);
+      if (project?.status !== 'active' || project.variation?.status !== 'offered') return state;
+      return produce(state, (draft) => {
+        const p = draft.projects.find((x) => x.id === action.projectId);
+        const v = p?.variation;
+        if (!p || !v) return;
+        if (action.accept) {
+          v.status = 'accepted';
+          p.totalHours += v.extraHours;
+          p.contractValueUsd += v.priceUsd;
+          // Rencana kerja ikut mundur sebanding jam tambahan.
+          const plannedDays = p.deadlineDay - p.signedDay;
+          p.deadlineDay += Math.ceil((plannedDays * v.extraHours) / (p.totalHours - v.extraHours));
+          addLog(draft, 'variationAccepted', { shipType: p.shipType, priceUsd: v.priceUsd });
+        } else {
+          v.status = 'declined';
+          addLog(draft, 'variationDeclined', { shipType: p.shipType });
+        }
       });
     }
     case 'renameCompany': {

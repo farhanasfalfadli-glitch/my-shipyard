@@ -43,7 +43,8 @@ export interface WorkGroup {
   morale: number;
 }
 
-export type LedgerCategory = 'wages' | 'facilities' | 'hiring' | 'severance';
+export type LedgerCategory =
+  'wages' | 'facilities' | 'hiring' | 'severance' | 'contractPayment' | 'materials' | 'penalty';
 
 /** Satu baris ledger = total satu kategori dalam satu bulan game (USD bilangan bulat, biaya bernilai negatif). */
 export interface LedgerEntry {
@@ -52,7 +53,110 @@ export interface LedgerEntry {
   amount: number;
 }
 
-export type LogKind = 'gameStarted' | 'cashLow' | 'monthEnd' | 'hired' | 'fired' | 'renamed';
+export type LogKind =
+  | 'gameStarted'
+  | 'cashLow'
+  | 'monthEnd'
+  | 'hired'
+  | 'fired'
+  | 'renamed'
+  | 'tenderWon'
+  | 'tenderLost'
+  | 'stageCompleted'
+  | 'projectDelivered'
+  | 'projectLate'
+  | 'materialShortage'
+  | 'berthWaiting'
+  | 'materialOrdered'
+  | 'materialArrived'
+  | 'variationOffered'
+  | 'variationAccepted'
+  | 'variationDeclined';
+
+export type ShipType =
+  | 'tugboat'
+  | 'crewBoat'
+  | 'osv'
+  | 'generalCargo'
+  | 'tanker'
+  | 'bulkCarrier'
+  | 'container'
+  | 'lngCarrier';
+export type RepairType = 'docking' | 'engineOverhaul' | 'collision' | 'classSurvey';
+export type ContractKind = 'newbuild' | 'repair';
+export type StageId =
+  'steelCutting' | 'keelLaying' | 'launching' | 'outfitting' | 'seaTrial' | 'repairWork';
+
+export interface Bid {
+  priceUsd: number;
+  durationDays: number;
+}
+
+export interface CompetitorBid {
+  competitorId: string;
+  /** Harga tawaran pesaing ÷ harga acuan. */
+  priceRatio: number;
+}
+
+export interface Tender {
+  id: string;
+  kind: ContractKind;
+  ownerId: string;
+  shipType: ShipType;
+  repairType: RepairType | null;
+  referencePriceUsd: number;
+  durationDays: number;
+  penaltyPerDayUsd: number;
+  postedDay: number;
+  /** Hari tender ditutup dan pemenang diumumkan. */
+  expiresDay: number;
+  /** Reputasi minimum di wilayah pemilik kapal. */
+  minReputation: number;
+  /** Tersembunyi dari pemain kecuali lewat estimasi peluang menang. */
+  competitorBids: CompetitorBid[];
+  bid: Bid | null;
+}
+
+export interface Variation {
+  extraHours: number;
+  priceUsd: number;
+  status: 'offered' | 'accepted' | 'declined';
+}
+
+export interface Project {
+  id: string;
+  kind: ContractKind;
+  ownerId: string;
+  shipType: ShipType;
+  repairType: RepairType | null;
+  contractValueUsd: number;
+  paidUsd: number;
+  signedDay: number;
+  deadlineDay: number;
+  penaltyPerDayUsd: number;
+  penaltyPaidUsd: number;
+  /** Total jam-orang (bisa naik karena variation order). */
+  totalHours: number;
+  /** Total material kontrak; dibagi per tahap lewat data/contracts. */
+  materials: Record<Material, number>;
+  stageIndex: number;
+  stageHoursDone: number;
+  /** Id fasilitas slipway/dock yang sedang dipakai. */
+  berthId: string | null;
+  blocked: 'berth' | 'material' | null;
+  status: 'active' | 'delivered';
+  deliveredDay: number | null;
+  lateNotified: boolean;
+  variationRolled: boolean;
+  variation: Variation | null;
+}
+
+export interface MaterialOrder {
+  id: string;
+  material: Material;
+  quantity: number;
+  arrivalDay: number;
+}
 
 export interface GameEvent {
   day: number;
@@ -77,6 +181,15 @@ export interface GameState {
   workforce: WorkGroup[];
   inventory: Record<Material, number>;
   market: { steelPrice: number };
+  materialOrders: MaterialOrder[];
+  tenders: Tender[];
+  projects: Project[];
+  /** Hubungan dengan pemilik kapal (0–100), kunci = id pemilik. */
+  ownerRelations: Record<string, number>;
+  /** Statistik pesaing AI. */
+  competitors: { id: string; wins: number }[];
+  /** Level galangan & XP (diisi penuh di M5). */
+  progression: { level: number; xp: number };
   ledger: LedgerEntry[];
   log: GameEvent[];
   flags: { cashLowWarned: boolean };
@@ -87,4 +200,8 @@ export interface GameState {
 export type PlayerAction =
   | { type: 'hire'; role: Role; count: number }
   | { type: 'fire'; role: Role; count: number }
-  | { type: 'renameCompany'; name: string };
+  | { type: 'renameCompany'; name: string }
+  | { type: 'bid'; tenderId: string; priceUsd: number; durationDays: number }
+  | { type: 'withdrawBid'; tenderId: string }
+  | { type: 'orderMaterial'; material: Material; quantity: number }
+  | { type: 'answerVariation'; projectId: string; accept: boolean };

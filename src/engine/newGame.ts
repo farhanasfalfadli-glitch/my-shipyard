@@ -5,11 +5,15 @@ import {
   STARTING_INVENTORY,
   STARTING_LOCATION,
   STARTING_REPUTATION,
+  STARTING_SHIPYARD_LEVEL,
 } from '../data/economy';
 import { STARTING_FACILITIES } from '../data/facilities';
 import { STEEL_BASE_PRICE_USD } from '../data/market';
 import { DEFAULT_MORALE, ROLE_ORDER, ROLES, STARTING_WORKFORCE } from '../data/roles';
+import { COMPETITORS } from '../data/competitors';
+import { produce } from 'immer';
 import { STATE_VERSION } from './constants';
+import { generateInitialTenders } from './tender';
 import { createRng } from './rng';
 import type { GameState } from './types';
 
@@ -25,7 +29,7 @@ export function createNewGame(seed: number, companyName: string): GameState {
     locationId: STARTING_LOCATION,
     level: f.level,
   }));
-  return {
+  const base: GameState = {
     version: STATE_VERSION,
     seed: seed >>> 0,
     rng: createRng(seed),
@@ -46,9 +50,18 @@ export function createNewGame(seed: number, companyName: string): GameState {
     })),
     inventory: { ...STARTING_INVENTORY },
     market: { steelPrice: STEEL_BASE_PRICE_USD },
+    materialOrders: [],
+    tenders: [],
+    projects: [],
+    ownerRelations: {},
+    competitors: COMPETITORS.map((c) => ({ id: c.id, wins: 0 })),
+    progression: { level: STARTING_SHIPYARD_LEVEL, xp: 0 },
     ledger: [],
     log: [{ day: 0, kind: 'gameStarted', important: false, params: {} }],
     flags: { cashLowWarned: false },
     nextId: facilities.length + 1,
   };
+  return produce(base, (draft) => {
+    generateInitialTenders(draft);
+  });
 }
