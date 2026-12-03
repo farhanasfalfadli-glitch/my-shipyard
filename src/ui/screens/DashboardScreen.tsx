@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { ROLE_ORDER } from '../../data/roles';
 import {
   cashRunwayDays,
@@ -12,6 +11,7 @@ import {
 import { formatGameDate, formatMoney, formatNumber } from '../../i18n';
 import { useLang } from '../../i18n/langStore';
 import { useGame } from '../../store/gameStore';
+import { Panel, Stat } from '../components/Panel';
 import { formatLogEntry, roleLabel } from '../format';
 
 const STATUS_STYLES = {
@@ -109,7 +109,14 @@ export function DashboardScreen() {
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-sm text-steel-400">{t('dash.noProjects')}</p>
+        <dl className="mt-4 grid grid-cols-2 gap-2 text-sm">
+          <dt className="text-steel-400">{t('dash.activeProjects')}</dt>
+          <dd className="text-right font-mono text-white">
+            {game.projects.filter((p) => p.status === 'active').length}
+          </dd>
+          <dt className="text-steel-400">{t('dash.openTenders')}</dt>
+          <dd className="text-right font-mono text-white">{game.tenders.length}</dd>
+        </dl>
       </Panel>
 
       <Panel title={t('dash.log')} className="lg:col-span-3">
@@ -128,42 +135,5 @@ export function DashboardScreen() {
         <p className="mt-3 text-xs text-steel-400">{t('dash.shortcuts')}</p>
       </Panel>
     </main>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  children,
-  className = 'border-navy-700',
-}: {
-  label: string;
-  value: string;
-  children?: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={`rounded-lg border bg-navy-800 p-4 ${className}`}>
-      <p className="text-sm text-steel-400">{label}</p>
-      <p className="mt-1 font-mono text-2xl font-bold text-white">{value}</p>
-      {children !== undefined && <p className="mt-1 text-xs text-steel-400">{children}</p>}
-    </div>
-  );
-}
-
-function Panel({
-  title,
-  children,
-  className = '',
-}: {
-  title: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={`rounded-lg border border-navy-700 bg-navy-800 p-4 ${className}`}>
-      <h2 className="mb-3 font-bold text-white">{title}</h2>
-      {children}
-    </section>
   );
 }
