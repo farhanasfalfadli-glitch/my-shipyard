@@ -173,5 +173,13 @@
   "log.materialArrived": "{quantity} {material} arrived at the warehouse",
   "log.variationOffered": "Additional findings on {shipType}: offer extra work for {priceUsd}?",
   "log.variationAccepted": "Owner approved extra work on {shipType} ({priceUsd})",
-  "log.variationDeclined": "Extra work on {shipType} not taken"
+  "log.variationDeclined": "Extra work on {shipType} not taken",
+  "facility.substation": "Substation",
+  "facility.compressor": "Air compressor",
+  "facility.hsePost": "HSE post",
+  "facility.clinic": "Clinic",
+  "facility.canteen": "Canteen",
+  "facility.park": "Park",
+  "log.constructionDone": "{facility} construction complete (level {level})",
+  "log.facilitySold": "{facility} sold, refund {refundUsd}"
 }

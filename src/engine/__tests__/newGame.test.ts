@@ -12,7 +12,13 @@ describe('createNewGame', () => {
     expect(s.company.name).toBe('Galangan Uji');
     expect(s.company.cash).toBe(STARTING_CASH_USD);
     expect(s.locations).toEqual(['batam']);
-    expect(s.facilities.map((f) => f.kind)).toEqual(['slipwayS', 'warehouse', 'headOffice']);
+    expect(s.facilities.map((f) => f.kind)).toEqual([
+      'slipwayS',
+      'warehouse',
+      'headOffice',
+      'substation',
+      'compressor',
+    ]);
     expect(s.workforce.length).toBe(8);
     expect(s.market.steelPrice).toBe(STEEL_BASE_PRICE_USD);
     expect(s.log[0]?.kind).toBe('gameStarted');

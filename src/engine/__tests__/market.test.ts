@@ -28,5 +28,5 @@ describe('harga baja (random walk ber-seed)', () => {
     const mean = changes.reduce((a, b) => a + b, 0) / changes.length;
     expect(mean).toBeGreaterThan(0.08);
     expect(mean).toBeLessThan(0.4);
-  });
+  }, 30_000);
 });

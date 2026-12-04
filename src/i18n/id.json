@@ -173,5 +173,13 @@
   "log.materialArrived": "{quantity} {material} tiba di gudang",
   "log.variationOffered": "Temuan tambahan di {shipType}: tawarkan pekerjaan ekstra {priceUsd}?",
   "log.variationAccepted": "Pemilik setuju pekerjaan tambahan {shipType} ({priceUsd})",
-  "log.variationDeclined": "Pekerjaan tambahan {shipType} tidak diambil"
+  "log.variationDeclined": "Pekerjaan tambahan {shipType} tidak diambil",
+  "facility.substation": "Gardu listrik",
+  "facility.compressor": "Kompresor udara",
+  "facility.hsePost": "Pos HSE",
+  "facility.clinic": "Klinik",
+  "facility.canteen": "Kantin",
+  "facility.park": "Taman",
+  "log.constructionDone": "{facility} selesai dibangun (level {level})",
+  "log.facilitySold": "{facility} dijual, refund {refundUsd}"
 }

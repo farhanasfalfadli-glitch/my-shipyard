@@ -25,6 +25,7 @@ import { berthRank, capableBerths } from './facilities';
 import { postTransaction } from './finance';
 import { newId } from './ids';
 import { addLog } from './log';
+import { yardProductionMultiplier } from './map';
 import { chance, nextRange } from './rng';
 import { ownerRelation } from './relations';
 import type { Bid, GameState, Material, Project, Tender } from './types';
@@ -165,8 +166,15 @@ function skillFactor(skill: number): number {
   return SKILL_BASE + SKILL_STEP * skill;
 }
 
-/** Jam-orang produksi tersedia per hari (pekerja produksi × 8 jam × skill × produktivitas lokasi). */
+/**
+ * Jam-orang produksi tersedia per hari:
+ * pekerja produksi × 8 jam × skill × produktivitas lokasi × efisiensi galangan (utilitas, crane, bengkel).
+ */
 export function productionHoursPerDay(state: GameState): number {
+  return workforceHoursPerDay(state) * yardProductionMultiplier(state);
+}
+
+function workforceHoursPerDay(state: GameState): number {
   const roles: readonly string[] = PRODUCTION_ROLES;
   return state.workforce
     .filter((g) => roles.includes(g.role))

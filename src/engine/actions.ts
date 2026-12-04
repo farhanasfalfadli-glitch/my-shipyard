@@ -6,6 +6,14 @@ import {
   ROLES,
   SEVERANCE_DAYS,
 } from '../data/roles';
+import {
+  build,
+  buildRoad,
+  moveFacility,
+  removeRoad,
+  sellFacility,
+  upgradeFacility,
+} from './construction';
 import { dailyWageOf, postTransaction } from './finance';
 import { isValidOrderQuantity, orderCost, placeOrder } from './materials';
 import { bidBlocker, isBidWithinLimits } from './tender';
@@ -113,6 +121,18 @@ export function applyAction(state: GameState, action: PlayerAction): GameState {
         }
       });
     }
+    case 'build':
+      return build(state, action.kind, action.x, action.y, action.rotated);
+    case 'buildRoad':
+      return buildRoad(state, action.tiles);
+    case 'removeRoad':
+      return removeRoad(state, action.x, action.y);
+    case 'moveFacility':
+      return moveFacility(state, action.facilityId, action.x, action.y, action.rotated);
+    case 'sellFacility':
+      return sellFacility(state, action.facilityId);
+    case 'upgradeFacility':
+      return upgradeFacility(state, action.facilityId);
     case 'renameCompany': {
       const name = sanitizeCompanyName(action.name);
       if (name === state.company.name) return state;

@@ -7,12 +7,13 @@ import {
   STARTING_REPUTATION,
   STARTING_SHIPYARD_LEVEL,
 } from '../data/economy';
-import { STARTING_FACILITIES } from '../data/facilities';
+import { FACILITIES, STARTING_FACILITIES } from '../data/facilities';
 import { STEEL_BASE_PRICE_USD } from '../data/market';
 import { DEFAULT_MORALE, ROLE_ORDER, ROLES, STARTING_WORKFORCE } from '../data/roles';
 import { COMPETITORS } from '../data/competitors';
 import { produce } from 'immer';
 import { STATE_VERSION } from './constants';
+import { createYardMap } from './map';
 import { generateInitialTenders } from './tender';
 import { createRng } from './rng';
 import type { GameState } from './types';
@@ -27,7 +28,12 @@ export function createNewGame(seed: number, companyName: string): GameState {
     id: `f${String(i + 1)}`,
     kind: f.kind,
     locationId: STARTING_LOCATION,
-    level: f.level,
+    level: 1,
+    x: f.x,
+    y: f.y,
+    rotated: f.rotated,
+    constructionDaysLeft: 0,
+    investedUsd: FACILITIES[f.kind].buildCostUsd,
   }));
   const base: GameState = {
     version: STATE_VERSION,
@@ -49,7 +55,9 @@ export function createNewGame(seed: number, companyName: string): GameState {
       morale: DEFAULT_MORALE,
     })),
     inventory: { ...STARTING_INVENTORY },
-    market: { steelPrice: STEEL_BASE_PRICE_USD },
+    market: { steelPrice: STEEL_BASE_PRICE_USD, steelHistory: [] },
+    maps: { [STARTING_LOCATION]: createYardMap() },
+    research: { done: [], active: null },
     materialOrders: [],
     tenders: [],
     projects: [],

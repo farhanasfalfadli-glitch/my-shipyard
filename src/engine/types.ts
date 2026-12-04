@@ -24,13 +24,43 @@ export type FacilityKind =
   | 'crane50'
   | 'crane200'
   | 'warehouse'
-  | 'headOffice';
+  | 'headOffice'
+  | 'substation'
+  | 'compressor'
+  | 'hsePost'
+  | 'clinic'
+  | 'canteen'
+  | 'park';
 
+/** Jenis jangkauan utilitas/fasilitas (brief §3.1). */
+export type CoverageType = 'power' | 'air' | 'hse' | 'health' | 'food' | 'leisure';
+
+/** Gedung yang ditempatkan di peta galangan. */
 export interface Facility {
   id: string;
   kind: FacilityKind;
   locationId: LocationId;
   level: number;
+  /** Petak kiri-atas footprint. */
+  x: number;
+  y: number;
+  /** Diputar 90°: lebar & tinggi footprint ditukar. */
+  rotated: boolean;
+  /** > 0 = sedang dibangun/di-upgrade, belum beroperasi. */
+  constructionDaysLeft: number;
+  /** Total biaya bangun + upgrade (dasar refund jual). */
+  investedUsd: number;
+}
+
+export interface YardMap {
+  width: number;
+  height: number;
+  /** Kolom x >= landWidth adalah laut. */
+  landWidth: number;
+  /** Petak gerbang (jalan masuk) — awal jaringan jalan. */
+  gate: { x: number; y: number };
+  /** Indeks petak jalan (y × width + x), terurut naik. */
+  roads: number[];
 }
 
 export interface WorkGroup {
@@ -44,7 +74,15 @@ export interface WorkGroup {
 }
 
 export type LedgerCategory =
-  'wages' | 'facilities' | 'hiring' | 'severance' | 'contractPayment' | 'materials' | 'penalty';
+  | 'wages'
+  | 'facilities'
+  | 'hiring'
+  | 'severance'
+  | 'contractPayment'
+  | 'materials'
+  | 'penalty'
+  | 'construction'
+  | 'sale';
 
 /** Satu baris ledger = total satu kategori dalam satu bulan game (USD bilangan bulat, biaya bernilai negatif). */
 export interface LedgerEntry {
@@ -71,7 +109,9 @@ export type LogKind =
   | 'materialArrived'
   | 'variationOffered'
   | 'variationAccepted'
-  | 'variationDeclined';
+  | 'variationDeclined'
+  | 'constructionDone'
+  | 'facilitySold';
 
 export type ShipType =
   | 'tugboat'
@@ -180,7 +220,12 @@ export interface GameState {
   facilities: Facility[];
   workforce: WorkGroup[];
   inventory: Record<Material, number>;
-  market: { steelPrice: number };
+  market: {
+    steelPrice: number;
+    /** Harga baja akhir tiap bulan, maks. 24. */ steelHistory: number[];
+  };
+  maps: Partial<Record<LocationId, YardMap>>;
+  research: { done: string[]; active: { id: string; daysLeft: number } | null };
   materialOrders: MaterialOrder[];
   tenders: Tender[];
   projects: Project[];
@@ -204,4 +249,10 @@ export type PlayerAction =
   | { type: 'bid'; tenderId: string; priceUsd: number; durationDays: number }
   | { type: 'withdrawBid'; tenderId: string }
   | { type: 'orderMaterial'; material: Material; quantity: number }
-  | { type: 'answerVariation'; projectId: string; accept: boolean };
+  | { type: 'answerVariation'; projectId: string; accept: boolean }
+  | { type: 'build'; kind: FacilityKind; x: number; y: number; rotated: boolean }
+  | { type: 'buildRoad'; tiles: { x: number; y: number }[] }
+  | { type: 'removeRoad'; x: number; y: number }
+  | { type: 'moveFacility'; facilityId: string; x: number; y: number; rotated: boolean }
+  | { type: 'sellFacility'; facilityId: string }
+  | { type: 'upgradeFacility'; facilityId: string };

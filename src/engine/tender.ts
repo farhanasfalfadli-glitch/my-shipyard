@@ -26,7 +26,7 @@ import {
   TENDERS_PER_WEEK_MAX,
   TENDERS_PER_WEEK_MIN,
 } from '../data/tenders';
-import { capableBerths } from './facilities';
+import { ownedCapableBerths } from './facilities';
 import { newId } from './ids';
 import { addLog } from './log';
 import { startProject } from './production';
@@ -115,7 +115,7 @@ export type BidBlocker = 'reputation' | 'facility' | 'closed';
 
 /** Syarat minimum tender (fasilitas & reputasi). */
 function requirementBlocker(state: GameState, tender: Tender): 'reputation' | 'facility' | null {
-  if (capableBerths(state, tender.shipType).length === 0) return 'facility';
+  if (ownedCapableBerths(state, tender.shipType).length === 0) return 'facility';
   if (state.company.reputation[tenderRegion(tender)] < tender.minReputation) return 'reputation';
   return null;
 }

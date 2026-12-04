@@ -13,8 +13,11 @@ export function dailyWageOf(group: WorkGroup): number {
   );
 }
 
+/** Biaya harian gedung. Gedung yang baru dibangun belum berbiaya; yang di-upgrade tetap membayar level lamanya. */
 export function dailyCostOfFacility(facility: Facility): number {
-  return FACILITIES[facility.kind].dailyCostUsd * facility.level;
+  const building = facility.constructionDaysLeft > 0;
+  const level = building ? facility.level - 1 : facility.level;
+  return FACILITIES[facility.kind].dailyCostUsd * Math.max(0, level);
 }
 
 export interface DailyCosts {

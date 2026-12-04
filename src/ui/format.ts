@@ -1,5 +1,6 @@
 import {
   dayToDate,
+  type FacilityKind,
   type GameEvent,
   type Material,
   type RepairType,
@@ -38,6 +39,24 @@ const STAGES: readonly StageId[] = [
   'seaTrial',
   'repairWork',
 ];
+const FACILITY_KINDS: readonly FacilityKind[] = [
+  'slipwayS',
+  'slipwayM',
+  'drydockM',
+  'drydockL',
+  'drydockXL',
+  'cuttingWeldingShop',
+  'crane50',
+  'crane200',
+  'warehouse',
+  'headOffice',
+  'substation',
+  'compressor',
+  'hsePost',
+  'clinic',
+  'canteen',
+  'park',
+];
 const MATERIALS: readonly Material[] = ['steel', 'machinery', 'electronics', 'paint'];
 
 function isOneOf<T extends string>(list: readonly T[], value: unknown): value is T {
@@ -61,6 +80,8 @@ export function formatLogEntry(t: Translate, lang: Lang, event: GameEvent): stri
     else if (key === 'shipType' && isOneOf(SHIPS, value)) params[key] = shipLabel(t, value);
     else if (key === 'stage' && isOneOf(STAGES, value)) params[key] = stageLabel(t, value);
     else if (key === 'material' && isOneOf(MATERIALS, value)) params[key] = materialLabel(t, value);
+    else if (key === 'facility' && isOneOf(FACILITY_KINDS, value))
+      params[key] = t(`facility.${value}`);
     else if (key === 'onTime') params[key] = value === 1 ? t('project.onTime') : t('project.late');
     else if (key === 'arrivalDay' && typeof value === 'number')
       params[key] = formatGameDate(lang, dayToDate(value));

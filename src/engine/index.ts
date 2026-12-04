@@ -32,4 +32,34 @@ export {
   stagesOf,
 } from './production';
 export { materialUnitPrice, orderCost } from './materials';
-export { capableBerths } from './facilities';
+export { capableBerths, ownedCapableBerths } from './facilities';
+export {
+  connectedRoads,
+  coverageTiles,
+  facilityAtTile,
+  facilityEfficiency,
+  footprint,
+  isConnected,
+  isOperational,
+  mapOf,
+  missingCoverage,
+  placementError,
+  roadError,
+  sizeOf,
+  tileIndex,
+  yardProductionMultiplier,
+  type PlacementError,
+  type Rect,
+  type RoadError,
+} from './map';
+export {
+  buildCost,
+  isInUse,
+  moveBlocker,
+  sellBlocker,
+  sellRefund,
+  upgradeBlocker,
+  upgradeCost,
+  upgradeDays,
+  type FacilityActionBlocker,
+} from './construction';

@@ -16,9 +16,9 @@ describe('finance', () => {
     const costs = dailyCosts(createNewGame(1, 'A'));
     // Gaji: 20×40 + 10×40 + 5×45 + 5×35 + 3×90 + 1×150 + 2×70 + 1×60
     expect(costs.wages).toBe(2_220);
-    // Fasilitas: slipway S 1.500 + gudang 400 + kantor pusat lv1 300
-    expect(costs.facilities).toBe(2_200);
-    expect(costs.total).toBe(4_420);
+    // Fasilitas: slipway S 1.500 + gudang 400 + kantor pusat lv1 300 + gardu 100 + kompresor 80
+    expect(costs.facilities).toBe(2_380);
+    expect(costs.total).toBe(4_600);
   });
 
   it('kas berkurang tepat sebesar biaya harian setiap tick', () => {

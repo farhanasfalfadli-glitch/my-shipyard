@@ -1,12 +1,25 @@
-import type { FacilityKind } from '../engine/types';
+import type { CoverageType, FacilityKind } from '../engine/types';
 
 export interface FacilityData {
-  category: 'production' | 'office';
-  /** Biaya bangun level 1 (USD). */
+  category: 'production' | 'office' | 'storage' | 'utility' | 'decoration';
+  /** Footprint (petak) sebelum diputar: lebar sepanjang x (ke arah laut), tinggi sepanjang y. */
+  width: number;
+  height: number;
+  /** Wajib menyentuh garis air (brief §3.1). */
+  waterfront: boolean;
+  /** Hanya boleh ada satu. */
+  unique: boolean;
+  /** Biaya bangun level 1 (USD). Level berikutnya ×2 per level. */
   buildCostUsd: number;
   buildDays: number;
   /** Biaya harian per level (USD). */
   dailyCostUsd: number;
+  /** Jangkauan yang diberikan gedung ini. */
+  provides?: { type: CoverageType; radius: number };
+  /** Jangkauan yang dibutuhkan agar bekerja penuh. */
+  needs: readonly CoverageType[];
+  /** Bonus efisiensi produksi galangan (crane & bengkel, brief §3.7). */
+  productionBonus: number;
 }
 
 /** Brief §3.7. Gedung kantor: level 1 USD 0,5 jt, ×2 per level, biaya harian USD 300 × level. */
@@ -14,49 +27,117 @@ export const OFFICE_BASE_BUILD_COST_USD = 500_000;
 export const OFFICE_DAILY_COST_PER_LEVEL_USD = 300;
 export const OFFICE_BUILD_DAYS = 30;
 
+const PRODUCTION_NEEDS: readonly CoverageType[] = ['power', 'air'];
+
+function production(
+  width: number,
+  height: number,
+  buildCostUsd: number,
+  buildDays: number,
+  dailyCostUsd: number,
+  waterfront: boolean,
+  productionBonus = 0,
+): FacilityData {
+  return {
+    category: 'production',
+    width,
+    height,
+    waterfront,
+    unique: false,
+    buildCostUsd,
+    buildDays,
+    dailyCostUsd,
+    needs: PRODUCTION_NEEDS,
+    productionBonus,
+  };
+}
+
+function utility(
+  width: number,
+  height: number,
+  buildCostUsd: number,
+  dailyCostUsd: number,
+  provides: { type: CoverageType; radius: number },
+  category: 'utility' | 'decoration' = 'utility',
+): FacilityData {
+  return {
+    category,
+    width,
+    height,
+    waterfront: false,
+    unique: false,
+    buildCostUsd,
+    buildDays: category === 'decoration' ? 3 : 14,
+    dailyCostUsd,
+    provides,
+    needs: [],
+    productionBonus: 0,
+  };
+}
+
 export const FACILITIES: Record<FacilityKind, FacilityData> = {
-  slipwayS: { category: 'production', buildCostUsd: 3_000_000, buildDays: 60, dailyCostUsd: 1_500 },
-  slipwayM: { category: 'production', buildCostUsd: 8_000_000, buildDays: 90, dailyCostUsd: 3_000 },
-  drydockM: {
-    category: 'production',
-    buildCostUsd: 15_000_000,
-    buildDays: 120,
-    dailyCostUsd: 5_000,
+  // Brief §3.7 — biaya, waktu, biaya harian. Ukuran petak = keputusan desain (DECISIONS.md).
+  slipwayS: production(10, 4, 3_000_000, 60, 1_500, true),
+  slipwayM: production(14, 5, 8_000_000, 90, 3_000, true),
+  drydockM: production(14, 6, 15_000_000, 120, 5_000, true),
+  drydockL: production(18, 8, 40_000_000, 180, 10_000, true),
+  drydockXL: production(22, 10, 90_000_000, 270, 20_000, true),
+  cuttingWeldingShop: production(6, 4, 5_000_000, 60, 2_000, false, 0.15),
+  crane50: production(2, 2, 2_000_000, 30, 500, false, 0.1),
+  crane200: production(3, 3, 7_000_000, 60, 1_200, false, 0.2),
+  warehouse: {
+    category: 'storage',
+    width: 4,
+    height: 4,
+    waterfront: false,
+    unique: false,
+    buildCostUsd: 1_500_000,
+    buildDays: 30,
+    dailyCostUsd: 400,
+    needs: [],
+    productionBonus: 0,
   },
-  drydockL: {
-    category: 'production',
-    buildCostUsd: 40_000_000,
-    buildDays: 180,
-    dailyCostUsd: 10_000,
-  },
-  drydockXL: {
-    category: 'production',
-    buildCostUsd: 90_000_000,
-    buildDays: 270,
-    dailyCostUsd: 20_000,
-  },
-  cuttingWeldingShop: {
-    category: 'production',
-    buildCostUsd: 5_000_000,
-    buildDays: 60,
-    dailyCostUsd: 2_000,
-  },
-  crane50: { category: 'production', buildCostUsd: 2_000_000, buildDays: 30, dailyCostUsd: 500 },
-  crane200: { category: 'production', buildCostUsd: 7_000_000, buildDays: 60, dailyCostUsd: 1_200 },
-  warehouse: { category: 'production', buildCostUsd: 1_500_000, buildDays: 30, dailyCostUsd: 400 },
   headOffice: {
     category: 'office',
+    width: 3,
+    height: 3,
+    waterfront: false,
+    unique: true,
     buildCostUsd: OFFICE_BASE_BUILD_COST_USD,
     buildDays: OFFICE_BUILD_DAYS,
     dailyCostUsd: OFFICE_DAILY_COST_PER_LEVEL_USD,
+    needs: [],
+    productionBonus: 0,
   },
+  substation: utility(2, 2, 300_000, 100, { type: 'power', radius: 10 }),
+  compressor: utility(2, 2, 250_000, 80, { type: 'air', radius: 8 }),
+  hsePost: utility(2, 2, 100_000, 60, { type: 'hse', radius: 8 }),
+  clinic: utility(2, 2, 200_000, 80, { type: 'health', radius: 10 }),
+  canteen: utility(3, 2, 150_000, 60, { type: 'food', radius: 10 }),
+  park: utility(2, 2, 20_000, 5, { type: 'leisure', radius: 5 }, 'decoration'),
 };
 
-/** Fasilitas awal galangan kecil di lokasi awal. */
-export const STARTING_FACILITIES: readonly { kind: FacilityKind; level: number }[] = [
-  { kind: 'slipwayS', level: 1 },
-  { kind: 'warehouse', level: 1 },
-  { kind: 'headOffice', level: 1 },
+/** Urutan menu mode bangun. */
+export const BUILD_MENU: readonly {
+  category: FacilityData['category'];
+  kinds: readonly FacilityKind[];
+}[] = [
+  {
+    category: 'production',
+    kinds: [
+      'slipwayS',
+      'slipwayM',
+      'drydockM',
+      'drydockL',
+      'drydockXL',
+      'cuttingWeldingShop',
+      'crane50',
+      'crane200',
+    ],
+  },
+  { category: 'storage', kinds: ['warehouse'] },
+  { category: 'utility', kinds: ['substation', 'compressor', 'hsePost', 'clinic', 'canteen'] },
+  { category: 'decoration', kinds: ['park'] },
 ];
 
 /** Peringkat slipway/dock: kapal bisa dikerjakan di fasilitas dengan peringkat ≥ syaratnya. */
@@ -67,3 +148,17 @@ export const BERTH_RANK: Partial<Record<FacilityKind, number>> = {
   drydockL: 4,
   drydockXL: 5,
 };
+
+/** Galangan awal di Batam (petak kiri-atas). Jalan utama di y = 16 dari gerbang ke pantai. */
+export const STARTING_FACILITIES: readonly {
+  kind: FacilityKind;
+  x: number;
+  y: number;
+  rotated: boolean;
+}[] = [
+  { kind: 'slipwayS', x: 34, y: 12, rotated: false },
+  { kind: 'warehouse', x: 24, y: 12, rotated: false },
+  { kind: 'headOffice', x: 4, y: 13, rotated: false },
+  { kind: 'substation', x: 30, y: 17, rotated: false },
+  { kind: 'compressor', x: 32, y: 17, rotated: false },
+];
