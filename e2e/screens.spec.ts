@@ -54,6 +54,11 @@ test('semua layar bisa dibuka tanpa error console; galangan bisa membangun', asy
   await open('Keuangan');
   await expect(page.getByTestId('cashflow-chart').locator('svg').first()).toBeVisible();
   await expect(page.getByTestId('pnl')).toContainText('Gaji');
+  await expect(page.getByTestId('loan-tier')).toHaveCount(3);
+  await expect(page.getByRole('heading', { name: 'Hedging harga baja' })).toBeVisible();
+
+  await open('Departemen');
+  await expect(page.getByTestId('dept-row')).toHaveCount(22);
 
   await open('Riset');
   await expect(page.getByText('Tidak ada riset berjalan.')).toBeVisible();
