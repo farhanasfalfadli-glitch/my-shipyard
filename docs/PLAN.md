@@ -72,21 +72,22 @@ DoD: semua layar terhubung ke state; tidak ada error di console.
 ## M4 – Kedalaman
 DoD: simulasi 3 tahun otomatis (bot sederhana) tanpa crash; save–load menghasilkan state identik.
 
-- [ ] M4.1 `data/departments.ts`: 22 departemen, efek per level + test efek
-- [ ] M4.2 Level gedung dibatasi level kantor pusat + test
-- [ ] M4.3 Kepala departemen (fiktif) dengan sifat + rekrut + test
-- [ ] M4.4 Aliran logistik: jarak gudang→fabrikasi→blok→dock memengaruhi kecepatan + test
-- [ ] M4.5 Tenaga kerja: rekrut/PHK, skill, moral, lembur, mogok + test
-- [ ] M4.6 HSE & kecelakaan (dock berhenti 3–10 hari) + test
-- [ ] M4.7 Pinjaman 3 tier, limit, bunga harian + hedging harga baja (kontrak harga tetap) + test
-- [ ] M4.8 Reputasi per wilayah + test
-- [ ] M4.9 `data/events.ts` 15 event + mesin event (syarat, peluang, pilihan, efek) + test
-- [ ] M4.10 Kondisi kalah: kas negatif 60 hari + test
-- [ ] M4.11 Save/load: 3 slot + autosave 30 hari, `migrate()`, save rusak tidak crash + test
-- [ ] M4.12 Ekspor/impor save `.json`
-- [ ] M4.13 Bot sederhana + test simulasi 3 tahun (tanpa exception, tanpa NaN, tanpa negatif mustahil)
-- [ ] M4.14 Test save→load→state identik; E2E simpan/muat ulang halaman
-- [ ] M4.15 UI untuk departemen, pekerja, pinjaman, event (modal pilihan)
+- [x] M4.1 `data/departments.ts`: 22 departemen, efek per level + test efek
+- [x] M4.2 Level gedung dibatasi level kantor pusat + test
+- [x] M4.3 Kepala departemen (fiktif) dengan sifat + rekrut + test
+- [x] M4.4 Aliran logistik: jarak gudang→fabrikasi→blok→dock memengaruhi kecepatan + test
+- [x] M4.5 Tenaga kerja: rekrut/PHK, skill, moral, lembur, mogok + test
+- [x] M4.6 HSE & kecelakaan (dock berhenti 3–10 hari) + test
+- [x] M4.7 Pinjaman 3 tier, limit, bunga harian + hedging harga baja (kontrak harga tetap) + test
+- [x] M4.8 Reputasi per wilayah + test
+- [x] M4.9 `data/events.ts` 15 event + mesin event (syarat, peluang, pilihan, efek) + test
+- [x] M4.10 Kondisi kalah: kas negatif 60 hari + test
+- [x] M4.11 Save/load: 3 slot + autosave 30 hari, `migrate()`, save rusak tidak crash + test
+- [x] M4.12 Ekspor/impor save `.json`
+- [x] M4.13 Bot sederhana + test simulasi 3 tahun (tanpa exception, tanpa NaN, tanpa negatif mustahil)
+- [x] M4.14 Test save→load→state identik; E2E simpan/muat ulang halaman
+- [x] M4.15 UI untuk departemen, pekerja, pinjaman, event (modal pilihan)
+- [x] M4.16 DoD: simulasi bot 3 tahun × 3 seed lulus; save→load identik (unit + E2E reload) (2026-12-04)
 
 ## M5 – Konten & polish
 DoD: tester baru menyelesaikan kapal pertama < 15 menit; catatan balancing di `docs/BALANCING.md`.
