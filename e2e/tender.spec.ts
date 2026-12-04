@@ -21,7 +21,9 @@ test('tawar tender tugboat, lihat proyek & gudang, tanpa error console', async (
   // Jalankan waktu sampai tender ditutup (auto-pause saat pengumuman).
   await page.keyboard.press('4');
   await expect(page.getByText('DIJEDA')).toBeVisible({ timeout: 10_000 });
-  await expect(tug).toHaveCount(0);
+  await expect(
+    page.getByText(/(Menang|Kalah) tender Tugboat dari Samudra Lines/).first(),
+  ).toBeVisible();
 
   await page.getByRole('button', { name: 'Proyek', exact: true }).click();
   await expect(page.getByRole('heading', { name: /Proyek/ }).first()).toBeVisible();
