@@ -52,21 +52,22 @@ DoD: bisa menang tender tugboat dan menyerahkannya; uang cair sesuai tabel 3.5 (
 ## M3 – UI lengkap
 DoD: semua layar terhubung ke state; tidak ada error di console.
 
-- [ ] M3.1 Pasang PixiJS; `render/IsoMap`: grid isometrik 48×32, laut di satu sisi, kamera pan/zoom
-- [ ] M3.2 `data/buildings.ts` (ukuran petak, biaya 3.7, rumus gedung kantor)
-- [ ] M3.3 Engine penempatan: valid/invalid (garis air, jalan, tumpang tindih) + test
-- [ ] M3.4 Mode bangun: pilih, pratinjau hijau/merah, tempat, putar
-- [ ] M3.5 Pindah, jual (refund 50%), upgrade di tempat
-- [ ] M3.6 Jalan + konektivitas + test
-- [ ] M3.7 Jangkauan utilitas (listrik, udara, HSE) + overlay + test
-- [ ] M3.8 Shell aplikasi: navigasi 8 layar, top bar selalu terlihat, tombol simpan
-- [ ] M3.9 Layar Tender (filter, detail, estimasi peluang)
-- [ ] M3.10 Layar Proyek + Gantt per dock
-- [ ] M3.11 Layar Keuangan (Recharts arus kas, laba rugi, harga material)
-- [ ] M3.12 Layar Tenaga Kerja, Riset, Dunia (kerangka terhubung state)
-- [ ] M3.13 Notifikasi/toast + peringatan kuning/merah
-- [ ] M3.14 Panel gedung saat diklik
-- [ ] M3.15 E2E: kunjungi semua layar tanpa error console
+- [x] M3.1 Pasang PixiJS; `render/IsoMap`: grid isometrik 48×32, laut di satu sisi, kamera pan/zoom
+- [x] M3.2 Ukuran petak & biaya gedung di `data/facilities.ts` + `data/map.ts` (rumus gedung kantor departemen di M4.1)
+- [x] M3.3 Engine penempatan: valid/invalid (garis air, jalan, tumpang tindih) + test
+- [x] M3.4 Mode bangun: pilih, pratinjau hijau/merah, tempat, putar
+- [x] M3.5 Pindah, jual (refund 50%), upgrade di tempat
+- [x] M3.6 Jalan + konektivitas + test
+- [x] M3.7 Jangkauan utilitas (listrik, udara, HSE) + overlay + test
+- [x] M3.8 Shell aplikasi: navigasi 8 layar (+ Gudang), top bar selalu terlihat, tombol simpan (aktif di M4.11)
+- [x] M3.9 Layar Tender (filter, detail, estimasi peluang)
+- [x] M3.10 Layar Proyek + Gantt per dock
+- [x] M3.11 Layar Keuangan (Recharts arus kas, laba rugi, harga material)
+- [x] M3.12 Layar Tenaga Kerja, Riset, Dunia (kerangka terhubung state)
+- [x] M3.16 DoD diverifikasi di browser + E2E `screens.spec.ts` (2026-12-04)
+- [x] M3.13 Notifikasi/toast + peringatan kuning/merah
+- [x] M3.14 Panel gedung saat diklik
+- [x] M3.15 E2E: kunjungi semua layar tanpa error console
 
 ## M4 – Kedalaman
 DoD: simulasi 3 tahun otomatis (bot sederhana) tanpa crash; save–load menghasilkan state identik.
