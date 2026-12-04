@@ -1,22 +1,51 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { MessageKey } from './i18n';
 import { syncDocumentLang, useLang } from './i18n/langStore';
 import { startClock } from './store/clock';
 import { gameStore, useGame } from './store/gameStore';
+import { watchNotifications } from './store/notifications';
+import { useUi } from './store/uiStore';
+import { Toasts } from './ui/components/Toasts';
 import { TopBar } from './ui/components/TopBar';
 import { DashboardScreen } from './ui/screens/DashboardScreen';
 import { ProjectsScreen } from './ui/screens/ProjectsScreen';
+import { ResearchScreen } from './ui/screens/ResearchScreen';
 import { TendersScreen } from './ui/screens/TendersScreen';
 import { TitleScreen } from './ui/screens/TitleScreen';
 import { WarehouseScreen } from './ui/screens/WarehouseScreen';
+import { WorkforceScreen } from './ui/screens/WorkforceScreen';
+import { WorldScreen } from './ui/screens/WorldScreen';
 import { useKeyboardShortcuts } from './ui/useKeyboardShortcuts';
 
-type Tab = 'dashboard' | 'tenders' | 'projects' | 'warehouse';
-const TABS: readonly { id: Tab; label: MessageKey }[] = [
+// Layar berat dimuat terpisah: PixiJS (peta) dan Recharts (grafik).
+const ShipyardScreen = lazy(() =>
+  import('./ui/screens/ShipyardScreen').then((m) => ({ default: m.ShipyardScreen })),
+);
+const FinanceScreen = lazy(() =>
+  import('./ui/screens/FinanceScreen').then((m) => ({ default: m.FinanceScreen })),
+);
+
+type Screen =
+  | 'dashboard'
+  | 'tenders'
+  | 'shipyard'
+  | 'projects'
+  | 'warehouse'
+  | 'workforce'
+  | 'finance'
+  | 'research'
+  | 'world';
+
+const SCREENS: readonly { id: Screen; label: MessageKey }[] = [
   { id: 'dashboard', label: 'nav.dashboard' },
   { id: 'tenders', label: 'nav.tenders' },
+  { id: 'shipyard', label: 'nav.shipyard' },
   { id: 'projects', label: 'nav.projects' },
   { id: 'warehouse', label: 'nav.warehouse' },
+  { id: 'workforce', label: 'nav.workforce' },
+  { id: 'finance', label: 'nav.finance' },
+  { id: 'research', label: 'nav.research' },
+  { id: 'world', label: 'nav.world' },
 ];
 
 function randomSeed(): number {
@@ -27,19 +56,27 @@ export function App() {
   const { t } = useLang();
   const inGame = useGame((s) => s.game !== null);
   const newGame = useGame((s) => s.newGame);
-  const [tab, setTab] = useState<Tab>('dashboard');
+  const pushToasts = useUi((s) => s.pushToasts);
+  const resetUi = useUi((s) => s.reset);
+  const [screen, setScreen] = useState<Screen>('dashboard');
 
   useEffect(() => {
     syncDocumentLang();
-    return startClock(gameStore);
-  }, []);
+    const stopClock = startClock(gameStore);
+    const stopWatch = watchNotifications(gameStore, pushToasts);
+    return () => {
+      stopClock();
+      stopWatch();
+    };
+  }, [pushToasts]);
   useKeyboardShortcuts();
 
   if (!inGame) {
     return (
       <TitleScreen
         onStart={(name) => {
-          setTab('dashboard');
+          setScreen('dashboard');
+          resetUi();
           newGame(randomSeed(), name);
         }}
       />
@@ -47,22 +84,22 @@ export function App() {
   }
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex h-full flex-col">
       <TopBar />
       <nav
         aria-label={t('app.title')}
-        className="flex gap-1 border-b border-navy-700 bg-navy-950 px-4"
+        className="flex shrink-0 gap-1 overflow-x-auto border-b border-navy-700 bg-navy-950 px-4"
       >
-        {TABS.map((item) => (
+        {SCREENS.map((item) => (
           <button
             key={item.id}
             type="button"
-            aria-current={tab === item.id ? 'page' : undefined}
+            aria-current={screen === item.id ? 'page' : undefined}
             onClick={() => {
-              setTab(item.id);
+              setScreen(item.id);
             }}
-            className={`border-b-2 px-4 py-2 text-sm transition-colors ${
-              tab === item.id
+            className={`shrink-0 border-b-2 px-3 py-2 text-sm transition-colors ${
+              screen === item.id
                 ? 'border-safety-500 font-semibold text-white'
                 : 'border-transparent text-steel-400 hover:text-white'
             }`}
@@ -71,10 +108,23 @@ export function App() {
           </button>
         ))}
       </nav>
-      {tab === 'dashboard' && <DashboardScreen />}
-      {tab === 'tenders' && <TendersScreen />}
-      {tab === 'projects' && <ProjectsScreen />}
-      {tab === 'warehouse' && <WarehouseScreen />}
+      <div
+        key={screen}
+        className={`flex min-h-0 flex-1 ${screen === 'shipyard' ? '' : 'overflow-y-auto'}`}
+      >
+        <Suspense fallback={<p className="p-6 text-steel-400">{t('app.loading')}</p>}>
+          {screen === 'dashboard' && <DashboardScreen />}
+          {screen === 'tenders' && <TendersScreen />}
+          {screen === 'shipyard' && <ShipyardScreen />}
+          {screen === 'projects' && <ProjectsScreen />}
+          {screen === 'warehouse' && <WarehouseScreen />}
+          {screen === 'workforce' && <WorkforceScreen />}
+          {screen === 'finance' && <FinanceScreen />}
+          {screen === 'research' && <ResearchScreen />}
+          {screen === 'world' && <WorldScreen />}
+        </Suspense>
+      </div>
+      <Toasts />
     </div>
   );
 }

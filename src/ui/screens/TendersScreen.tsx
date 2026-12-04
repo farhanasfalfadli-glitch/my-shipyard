@@ -7,6 +7,7 @@ import {
   isBidWithinLimits,
   tenderRegion,
   winChance,
+  type ContractKind,
   type GameState,
   type Tender,
 } from '../../engine';
@@ -17,16 +18,61 @@ import { Button } from '../components/Button';
 import { Panel } from '../components/Panel';
 import { repairLabel, shipLabel } from '../format';
 
+type KindFilter = 'all' | ContractKind;
+const KIND_FILTERS: readonly KindFilter[] = ['all', 'newbuild', 'repair'];
+
 export function TendersScreen() {
   const { t } = useLang();
   const game = useGame((s) => s.game);
+  const [kind, setKind] = useState<KindFilter>('all');
+  const [biddableOnly, setBiddableOnly] = useState(false);
   if (!game) return null;
-  const tenders = [...game.tenders].sort((a, b) => a.expiresDay - b.expiresDay);
+  const tenders = game.tenders
+    .filter((x) => kind === 'all' || x.kind === kind)
+    .filter((x) => !biddableOnly || bidBlocker(game, x) === null)
+    .sort((a, b) => a.expiresDay - b.expiresDay);
   return (
     <main className="mx-auto w-full max-w-6xl p-4">
-      <Panel title={t('tender.heading')}>
-        {tenders.length === 0 ? (
+      <Panel
+        title={t('tender.heading')}
+        actions={
+          <div
+            role="group"
+            aria-label={t('tender.filter.label')}
+            className="flex flex-wrap items-center gap-2 text-sm"
+          >
+            {KIND_FILTERS.map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={kind === k}
+                onClick={() => {
+                  setKind(k);
+                }}
+                className={`rounded px-2 py-1 ${
+                  kind === k ? 'bg-safety-500 text-navy-950' : 'text-steel-300 hover:text-white'
+                }`}
+              >
+                {t(`tender.filter.${k}`)}
+              </button>
+            ))}
+            <label className="ml-2 flex items-center gap-1 text-steel-300">
+              <input
+                type="checkbox"
+                checked={biddableOnly}
+                onChange={(e) => {
+                  setBiddableOnly(e.target.checked);
+                }}
+              />
+              {t('tender.filter.biddable')}
+            </label>
+          </div>
+        }
+      >
+        {game.tenders.length === 0 ? (
           <p className="text-sm text-steel-400">{t('tender.empty')}</p>
+        ) : tenders.length === 0 ? (
+          <p className="text-sm text-steel-400">{t('tender.noMatch')}</p>
         ) : (
           <ul className="flex flex-col gap-3">
             {tenders.map((tender) => (

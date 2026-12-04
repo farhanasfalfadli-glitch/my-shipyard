@@ -4,6 +4,7 @@ import { dayToDate, projectProgress, stagesOf, type GameState, type Project } fr
 import { formatGameDate, formatMoney, formatNumber } from '../../i18n';
 import { useLang } from '../../i18n/langStore';
 import { useGame } from '../../store/gameStore';
+import { BerthGantt } from '../components/BerthGantt';
 import { Button } from '../components/Button';
 import { Panel, ProgressBar } from '../components/Panel';
 import { repairLabel, shipLabel, stageLabel } from '../format';
@@ -16,6 +17,9 @@ export function ProjectsScreen() {
   const history = game.projects.filter((p) => p.status === 'delivered').reverse();
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
+      <Panel title={t('gantt.heading')}>
+        <BerthGantt game={game} />
+      </Panel>
       <Panel title={`${t('project.heading')} · ${t('project.active')}`}>
         {active.length === 0 ? (
           <p className="text-sm text-steel-400">{t('project.empty')}</p>

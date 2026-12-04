@@ -72,3 +72,12 @@ export function formatGameDate(
 export function formatNumber(lang: Lang, value: number): string {
   return new Intl.NumberFormat(LOCALES[lang]).format(value);
 }
+
+/** Label bulan dari indeks bulan game (0 = Jan tahun awal), mis. `Jan 2027`. */
+export function formatMonth(lang: Lang, startYear: number, month: number): string {
+  return new Intl.DateTimeFormat(LOCALES[lang], {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(startYear + Math.floor(month / 12), month % 12, 1)));
+}
