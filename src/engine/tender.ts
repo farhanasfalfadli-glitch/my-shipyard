@@ -25,7 +25,9 @@ import {
   TENDER_VALID_DAYS,
   TENDERS_PER_WEEK_MAX,
   TENDERS_PER_WEEK_MIN,
+  LOYAL_TENDER_PRICE_BONUS,
 } from '../data/tenders';
+import { tenderCountFactor, timedFactor } from './departments';
 import { ownedCapableBerths } from './facilities';
 import { newId } from './ids';
 import { addLog } from './log';
@@ -63,6 +65,11 @@ function createTender(
     durationDays = Math.round(ship.buildDays * nextRange(rng, 1, 1 + DURATION_SLACK_MAX));
     referencePriceUsd = Math.round(ship.referencePriceUsd * jitter);
   }
+  // Event pasar (krisis kargo, regulasi emisi) menggeser harga acuan.
+  referencePriceUsd = Math.max(
+    1,
+    Math.round(referencePriceUsd * timedFactor(draft, 'tenderPrice')),
+  );
   const competitorCount = nextInt(rng, COMPETITORS_PER_TENDER_MIN, COMPETITORS_PER_TENDER_MAX);
   const competitorBids = sample(rng, COMPETITORS, competitorCount).map((c) => ({
     competitorId: c.id,
@@ -102,11 +109,28 @@ export function generateInitialTenders(draft: GameState): void {
   for (let i = 1; i < INITIAL_TENDERS; i++) draft.tenders.push(generateRandomTender(draft));
 }
 
-/** 2–4 tender baru tiap minggu (hari kelipatan 7). */
+/** 2–4 tender baru tiap minggu (hari kelipatan 7), dikali efek Marketing/kepala/event. */
 export function generateWeeklyTenders(draft: GameState): void {
   if (draft.day % 7 !== 0) return;
-  const count = nextInt(draft.rng, TENDERS_PER_WEEK_MIN, TENDERS_PER_WEEK_MAX);
+  const raw =
+    nextInt(draft.rng, TENDERS_PER_WEEK_MIN, TENDERS_PER_WEEK_MAX) * tenderCountFactor(draft);
+  // Pembulatan acak agar pecahan tetap berpengaruh rata-rata.
+  const count = Math.floor(raw) + (chance(draft.rng, raw - Math.floor(raw)) ? 1 : 0);
   for (let i = 0; i < count; i++) draft.tenders.push(generateRandomTender(draft));
+}
+
+/** Pesanan ulang dari pemilik setia (event): New Building dari pemilik dengan hubungan terbaik. */
+export function createLoyalTender(draft: GameState): void {
+  const owner = [...OWNERS].sort(
+    (a, b) => ownerRelation(draft, b.id) - ownerRelation(draft, a.id),
+  )[0];
+  if (!owner) return;
+  const pool = SHIP_ORDER.filter((s) => SHIPS[s].unlockLevel <= draft.progression.level);
+  const shipType = pickWeighted(draft.rng, pool, () => 1);
+  const tender = createTender(draft, 'newbuild', shipType, owner.id);
+  tender.referencePriceUsd = Math.round(tender.referencePriceUsd * LOYAL_TENDER_PRICE_BONUS);
+  tender.competitorBids = tender.competitorBids.slice(0, 1);
+  draft.tenders.push(tender);
 }
 
 // ---------------------------------------------------------------- penawaran

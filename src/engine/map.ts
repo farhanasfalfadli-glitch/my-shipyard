@@ -83,8 +83,20 @@ const NEIGHBORS = [
   [0, -1],
 ] as const;
 
-/** Petak jalan yang tersambung ke gerbang (BFS). */
+// Memo per array jalan beku (state final Immer): array yang sama = jaringan yang sama.
+// Draft yang masih bisa diubah tidak di-cache.
+const connectedCache = new WeakMap<readonly number[], Set<number>>();
+
+/** Petak jalan yang tersambung ke gerbang (BFS, di-memo per array jalan). */
 export function connectedRoads(map: YardMap): Set<number> {
+  const cached = connectedCache.get(map.roads);
+  if (cached) return cached;
+  const result = computeConnectedRoads(map);
+  if (Object.isFrozen(map.roads)) connectedCache.set(map.roads, result);
+  return result;
+}
+
+function computeConnectedRoads(map: YardMap): Set<number> {
   const roads = new Set(map.roads);
   const start = tileIndex(map, map.gate.x, map.gate.y);
   const seen = new Set<number>();

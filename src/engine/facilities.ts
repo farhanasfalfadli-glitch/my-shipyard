@@ -19,5 +19,7 @@ export function ownedCapableBerths(state: GameState, shipType: ShipType): Facili
 
 /** Slipway/dock yang cukup besar DAN beroperasi (jadi & tersambung jalan). */
 export function capableBerths(state: GameState, shipType: ShipType): Facility[] {
-  return ownedCapableBerths(state, shipType).filter((f) => isOperational(state, f));
+  return ownedCapableBerths(state, shipType).filter(
+    (f) => isOperational(state, f) && f.downDays === 0,
+  );
 }

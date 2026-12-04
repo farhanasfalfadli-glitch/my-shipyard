@@ -18,6 +18,21 @@ export const BUILDING_STYLE: Record<FacilityKind, { color: number; height: numbe
   clinic: { color: 0xf2f5f9, height: 22 },
   canteen: { color: 0xff9a4d, height: 20 },
   park: { color: 0x2f9e44, height: 2 },
+  commercialOffice: { color: 0xb8c7db, height: 40 },
+  estimatingOffice: { color: 0xa9b9cf, height: 34 },
+  designOffice: { color: 0x9fb3cc, height: 38 },
+  ppcOffice: { color: 0xaabdd4, height: 34 },
+  procurementOffice: { color: 0xb3c1d4, height: 32 },
+  pipeShop: { color: 0x5f7590, height: 38 },
+  electricalShop: { color: 0x6a6f9a, height: 34 },
+  paintShop: { color: 0x7d5f8f, height: 36 },
+  machineShop: { color: 0x56687c, height: 36 },
+  qcLab: { color: 0xe6edf5, height: 22 },
+  hrdOffice: { color: 0xc5d1e0, height: 30 },
+  financeOffice: { color: 0xd0c48a, height: 32 },
+  legalOffice: { color: 0xc9b9a3, height: 28 },
+  serverRoom: { color: 0x3b4f6b, height: 20 },
+  rndCenter: { color: 0x8fd3c9, height: 42 },
 };
 
 export const OVERLAY_COLOR: Record<CoverageType, number> = {

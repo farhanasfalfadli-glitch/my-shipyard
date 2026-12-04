@@ -5,13 +5,15 @@ import {
   ROLE_ORDER,
   SEVERANCE_DAYS,
 } from '../../data/roles';
-import { dailyWageOf, type Role } from '../../engine';
-import { formatMoney, formatNumber } from '../../i18n';
+import { STRIKE_MORALE_THRESHOLD } from '../../data/workforce';
+import { averageMorale, dailyWageOf, departmentLevel, moraleTarget, type Role } from '../../engine';
+import { formatMoney, formatNumber, formatPercent } from '../../i18n';
 import { useLang } from '../../i18n/langStore';
 import { useGame } from '../../store/gameStore';
 import { Button } from '../components/Button';
 import { Panel } from '../components/Panel';
 import { roleLabel } from '../format';
+import { OvertimeToggle } from './DepartmentsScreen';
 
 export function WorkforceScreen() {
   const { lang, t } = useLang();
@@ -19,10 +21,32 @@ export function WorkforceScreen() {
   const dispatch = useGame((s) => s.dispatch);
   const [amounts, setAmounts] = useState<Partial<Record<Role, number>>>({});
   if (!game) return null;
+  const morale = averageMorale(game);
+  const hasHrd = departmentLevel(game, 'hrd') > 0;
 
   return (
     <main className="mx-auto w-full max-w-6xl p-4">
       <Panel title={t('workforce.heading')}>
+        {game.strikeDaysLeft > 0 && (
+          <p
+            role="alert"
+            className="mb-3 rounded border border-danger-400 px-3 py-2 text-sm font-semibold text-danger-400"
+          >
+            {t('workforce.strike', { days: game.strikeDaysLeft })}
+          </p>
+        )}
+        <p className="text-sm text-white" data-testid="morale-summary">
+          {t('workforce.morale', {
+            morale: Math.round(morale),
+            target: Math.round(moraleTarget(game)),
+          })}
+        </p>
+        {morale < STRIKE_MORALE_THRESHOLD + 10 && (
+          <p className="text-sm text-warn-400">
+            {t('workforce.strikeRisk', { threshold: STRIKE_MORALE_THRESHOLD })}
+          </p>
+        )}
+        {!hasHrd && <p className="text-sm text-steel-400">{t('workforce.noTraining')}</p>}
         <p className="mb-3 text-sm text-steel-400">
           {t('workforce.note', {
             hireUsd: formatMoney(lang, HIRING_COST_PER_WORKER_USD),
@@ -37,6 +61,7 @@ export function WorkforceScreen() {
                 <th className="py-1 text-right font-medium">{t('dash.count')}</th>
                 <th className="py-1 text-right font-medium">{t('dash.skill')}</th>
                 <th className="py-1 text-right font-medium">{t('dash.morale')}</th>
+                <th className="py-1 text-right font-medium">{t('workforce.training')}</th>
                 <th className="py-1 text-right font-medium">{t('dash.wage')}</th>
                 <th className="py-1 pl-4 font-medium">{t('workforce.actions')}</th>
               </tr>
@@ -55,6 +80,9 @@ export function WorkforceScreen() {
                     <td className="py-1.5 text-right font-mono">{formatNumber(lang, count)}</td>
                     <td className="py-1.5 text-right font-mono">{group?.skill ?? '–'}</td>
                     <td className="py-1.5 text-right font-mono">{group?.morale ?? '–'}</td>
+                    <td className="py-1.5 text-right font-mono">
+                      {group ? formatPercent(lang, group.training, 0) : '–'}
+                    </td>
                     <td className="py-1.5 text-right font-mono">
                       {group ? formatMoney(lang, dailyWageOf(group)) : '–'}
                     </td>
@@ -108,6 +136,7 @@ export function WorkforceScreen() {
             </tbody>
           </table>
         </div>
+        <OvertimeToggle />
       </Panel>
     </main>
   );

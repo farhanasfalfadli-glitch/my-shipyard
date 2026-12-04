@@ -4,10 +4,14 @@ import { syncDocumentLang, useLang } from './i18n/langStore';
 import { startClock } from './store/clock';
 import { gameStore, useGame } from './store/gameStore';
 import { watchNotifications } from './store/notifications';
+import { watchAutosave } from './store/saves';
 import { useUi } from './store/uiStore';
+import { EventModal, GameOverModal } from './ui/components/GameModals';
+import { SaveDialog } from './ui/components/SaveDialog';
 import { Toasts } from './ui/components/Toasts';
 import { TopBar } from './ui/components/TopBar';
 import { DashboardScreen } from './ui/screens/DashboardScreen';
+import { DepartmentsScreen } from './ui/screens/DepartmentsScreen';
 import { ProjectsScreen } from './ui/screens/ProjectsScreen';
 import { ResearchScreen } from './ui/screens/ResearchScreen';
 import { TendersScreen } from './ui/screens/TendersScreen';
@@ -30,6 +34,7 @@ type Screen =
   | 'tenders'
   | 'shipyard'
   | 'projects'
+  | 'departments'
   | 'warehouse'
   | 'workforce'
   | 'finance'
@@ -41,6 +46,7 @@ const SCREENS: readonly { id: Screen; label: MessageKey }[] = [
   { id: 'tenders', label: 'nav.tenders' },
   { id: 'shipyard', label: 'nav.shipyard' },
   { id: 'projects', label: 'nav.projects' },
+  { id: 'departments', label: 'nav.departments' },
   { id: 'warehouse', label: 'nav.warehouse' },
   { id: 'workforce', label: 'nav.workforce' },
   { id: 'finance', label: 'nav.finance' },
@@ -64,22 +70,27 @@ export function App() {
     syncDocumentLang();
     const stopClock = startClock(gameStore);
     const stopWatch = watchNotifications(gameStore, pushToasts);
+    const stopAutosave = watchAutosave(gameStore);
     return () => {
       stopClock();
       stopWatch();
+      stopAutosave();
     };
   }, [pushToasts]);
   useKeyboardShortcuts();
 
   if (!inGame) {
     return (
-      <TitleScreen
-        onStart={(name) => {
-          setScreen('dashboard');
-          resetUi();
-          newGame(randomSeed(), name);
-        }}
-      />
+      <>
+        <TitleScreen
+          onStart={(name) => {
+            setScreen('dashboard');
+            resetUi();
+            newGame(randomSeed(), name);
+          }}
+        />
+        <SaveDialog />
+      </>
     );
   }
 
@@ -117,6 +128,7 @@ export function App() {
           {screen === 'tenders' && <TendersScreen />}
           {screen === 'shipyard' && <ShipyardScreen />}
           {screen === 'projects' && <ProjectsScreen />}
+          {screen === 'departments' && <DepartmentsScreen />}
           {screen === 'warehouse' && <WarehouseScreen />}
           {screen === 'workforce' && <WorkforceScreen />}
           {screen === 'finance' && <FinanceScreen />}
@@ -125,6 +137,9 @@ export function App() {
         </Suspense>
       </div>
       <Toasts />
+      <EventModal />
+      <GameOverModal />
+      <SaveDialog />
     </div>
   );
 }

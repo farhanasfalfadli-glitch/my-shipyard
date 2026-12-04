@@ -1,8 +1,10 @@
+import { BANKRUPTCY_DAYS } from '../../data/finance';
 import { SPEEDS } from '../../data/time';
 import { cashStatus, dayToDate } from '../../engine';
 import { formatGameDate, formatMoney } from '../../i18n';
 import { useLang } from '../../i18n/langStore';
 import { useGame } from '../../store/gameStore';
+import { useUi } from '../../store/uiStore';
 
 const CASH_COLORS = { ok: 'text-white', caution: 'text-warn-400', danger: 'text-danger-400' };
 
@@ -12,6 +14,7 @@ export function TopBar() {
   const speed = useGame((s) => s.speed);
   const setSpeed = useGame((s) => s.setSpeed);
   const quitToTitle = useGame((s) => s.quitToTitle);
+  const setDialog = useUi((s) => s.setDialog);
   if (!game) return null;
 
   return (
@@ -26,6 +29,11 @@ export function TopBar() {
         >
           {formatMoney(lang, game.company.cash)}
         </span>
+        {game.negativeCashDays > 0 && (
+          <span data-testid="negative-cash" className="text-xs font-semibold text-danger-400">
+            {t('topbar.negativeCash', { days: game.negativeCashDays, limit: BANKRUPTCY_DAYS })}
+          </span>
+        )}
       </div>
 
       <div className="flex flex-col leading-tight">
@@ -64,9 +72,11 @@ export function TopBar() {
       <div className="ml-auto flex items-center gap-2">
         <button
           type="button"
-          disabled
-          title={t('topbar.saveSoon')}
-          className="rounded border border-navy-700 px-3 py-1 text-sm text-steel-500"
+          onClick={() => {
+            setSpeed(0);
+            setDialog('save');
+          }}
+          className="rounded border border-steel-500 px-3 py-1 text-sm text-steel-300 hover:border-steel-300"
         >
           {t('topbar.save')}
         </button>

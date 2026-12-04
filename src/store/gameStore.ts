@@ -17,7 +17,11 @@ export interface GameStoreState {
   speed: Speed;
   /** Kecepatan terakhir sebelum pause, untuk tombol Spasi. */
   lastSpeed: RunningSpeed;
+  /** Naik tiap game baru/dimuat; pengamat (toast, autosave) mengabaikan pergantian sesi. */
+  session: number;
   newGame: (seed: number, companyName: string) => void;
+  /** Ganti game dengan state hasil muat; selalu mulai dalam keadaan pause. */
+  loadGame: (state: GameState) => void;
   quitToTitle: () => void;
   dispatch: (action: PlayerAction) => void;
   setSpeed: (speed: Speed) => void;
@@ -31,8 +35,17 @@ export function createGameStore() {
     game: null,
     speed: 0,
     lastSpeed: 1,
+    session: 0,
     newGame: (seed, companyName) => {
-      set({ game: createNewGame(seed, companyName), speed: 0, lastSpeed: 1 });
+      set((s) => ({
+        game: createNewGame(seed, companyName),
+        speed: 0,
+        lastSpeed: 1,
+        session: s.session + 1,
+      }));
+    },
+    loadGame: (state) => {
+      set((s) => ({ game: state, speed: 0, session: s.session + 1 }));
     },
     quitToTitle: () => {
       set({ game: null, speed: 0 });
@@ -44,7 +57,8 @@ export function createGameStore() {
       if (next !== game) set({ game: next });
     },
     setSpeed: (speed) => {
-      if (!get().game) return;
+      const { game } = get();
+      if (!game || (speed !== 0 && game.gameOver)) return;
       set(speed === 0 ? { speed } : { speed, lastSpeed: speed });
     },
     togglePause: () => {
@@ -55,6 +69,10 @@ export function createGameStore() {
       const { game } = get();
       if (!game) return;
       const next = tick(game);
+      if (next === game) {
+        set({ speed: 0 });
+        return;
+      }
       set(importantEventsToday(next).length > 0 ? { game: next, speed: 0 } : { game: next });
     },
   }));

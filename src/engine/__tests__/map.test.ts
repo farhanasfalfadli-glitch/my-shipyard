@@ -1,9 +1,10 @@
 import { produce } from 'immer';
+import { workforceFactor } from '../workforce';
 import { describe, expect, it } from 'vitest';
 import { FACILITIES } from '../../data/facilities';
 import { COVERAGE_EFFICIENCY, ROAD_COST_USD, SELL_REFUND_FRACTION } from '../../data/map';
 import { applyAction } from '../actions';
-import { upgradeCost } from '../construction';
+import { upgradeBlocker, upgradeCost } from '../construction';
 import { dailyCosts } from '../finance';
 import {
   connectedRoads,
@@ -136,8 +137,24 @@ describe('mode bangun', () => {
     ).toBe(s0);
   });
 
-  it('upgrade: biaya ×2 per level, butuh waktu, level naik', () => {
+  it('level gedung dibatasi level kantor pusat', () => {
     const s0 = fresh();
+    const wh = byKind(s0, 'warehouse');
+    const hq = byKind(s0, 'headOffice');
+    if (!wh || !hq) throw new Error('no building');
+    expect(upgradeBlocker(s0, wh)).toBe('hqLevel');
+    expect(applyAction(s0, { type: 'upgradeFacility', facilityId: wh.id })).toBe(s0);
+    const s1 = applyAction(s0, { type: 'upgradeFacility', facilityId: hq.id });
+    const wh1 = byKind(s1, 'warehouse');
+    if (!wh1) throw new Error('no warehouse');
+    expect(upgradeBlocker(s1, wh1)).toBeNull();
+  });
+
+  it('upgrade: biaya ×2 per level, butuh waktu, level naik', () => {
+    const s0 = produce(fresh(), (d) => {
+      const hq = d.facilities.find((f) => f.kind === 'headOffice');
+      if (hq) hq.level = 5;
+    });
     const wh = byKind(s0, 'warehouse');
     if (!wh) throw new Error('no warehouse');
     expect(upgradeCost(wh)).toBe(FACILITIES.warehouse.buildCostUsd * 2);
@@ -192,7 +209,9 @@ describe('jangkauan utilitas', () => {
     expect(facilityEfficiency(noAir, slip)).toBe(COVERAGE_EFFICIENCY.partial);
     const none = applyAction(noAir, { type: 'sellFacility', facilityId: sub.id });
     expect(facilityEfficiency(none, slip)).toBe(COVERAGE_EFFICIENCY.none);
-    expect(productionHoursPerDay(none)).toBeCloseTo(320 * COVERAGE_EFFICIENCY.none);
+    expect(productionHoursPerDay(none)).toBeCloseTo(
+      320 * COVERAGE_EFFICIENCY.none * workforceFactor(none),
+    );
   });
 
   it('overlay jangkauan mencakup petak dalam radius', () => {

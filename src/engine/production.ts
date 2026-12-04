@@ -20,7 +20,20 @@ import {
 import { LOCATIONS } from '../data/locations';
 import { ownerById } from '../data/owners';
 import { SHIPS } from '../data/ships';
+import {
+  REPUTATION_DEFECT,
+  REPUTATION_LATE,
+  REPUTATION_ON_TIME,
+  WARRANTY_CLAIM_FRACTION,
+} from '../data/finance';
 import { OWNER_RELATION_LATE, OWNER_RELATION_ON_TIME } from '../data/tenders';
+import {
+  defectChance,
+  departmentValue,
+  materialUseFactor,
+  productionFactor,
+  stageFactor,
+} from './departments';
 import { berthRank, capableBerths } from './facilities';
 import { postTransaction } from './finance';
 import { newId } from './ids';
@@ -28,6 +41,8 @@ import { addLog } from './log';
 import { yardProductionMultiplier } from './map';
 import { chance, nextRange } from './rng';
 import { ownerRelation } from './relations';
+import { changeReputation } from './reputation';
+import { workforceFactor } from './workforce';
 import type { Bid, GameState, Material, Project, Tender } from './types';
 
 const EPS = 1e-6;
@@ -75,9 +90,11 @@ export function remainingMaterials(project: Project): Record<Material, number> {
 /** Kekurangan material semua proyek aktif setelah stok + pesanan di jalan (dibulatkan ke atas). */
 export function materialShortfall(state: GameState): Record<Material, number> {
   const result: Record<Material, number> = { steel: 0, machinery: 0, electronics: 0, paint: 0 };
+  // Estimasi lemah = pemakaian aktual lebih boros (departemen Estimating).
+  const use = materialUseFactor(state);
   for (const project of state.projects) {
     const need = remainingMaterials(project);
-    for (const m of MATERIALS) result[m] += need[m];
+    for (const m of MATERIALS) result[m] += need[m] * use;
   }
   for (const m of MATERIALS) {
     const incoming = state.materialOrders
@@ -168,10 +185,16 @@ function skillFactor(skill: number): number {
 
 /**
  * Jam-orang produksi tersedia per hari:
- * pekerja produksi × 8 jam × skill × produktivitas lokasi × efisiensi galangan (utilitas, crane, bengkel).
+ * pekerja produksi × 8 jam × skill × produktivitas lokasi × efisiensi galangan (utilitas, crane, bengkel)
+ * × departemen/kebijakan/event/logistik × moral & lembur (0 saat mogok). Faktor tahap diterapkan per proyek.
  */
 export function productionHoursPerDay(state: GameState): number {
-  return workforceHoursPerDay(state) * yardProductionMultiplier(state);
+  return (
+    workforceHoursPerDay(state) *
+    yardProductionMultiplier(state) *
+    productionFactor(state) *
+    workforceFactor(state)
+  );
 }
 
 function workforceHoursPerDay(state: GameState): number {
@@ -234,6 +257,17 @@ function deliver(draft: GameState, project: Project): void {
   const relation = ownerRelation(draft, project.ownerId);
   const delta = onTime ? OWNER_RELATION_ON_TIME : OWNER_RELATION_LATE;
   draft.ownerRelations[project.ownerId] = Math.min(100, Math.max(0, relation + delta));
+  const region = ownerById(project.ownerId).region;
+  changeReputation(draft, region, onTime ? REPUTATION_ON_TIME : REPUTATION_LATE);
+  // QA/QC: cacat yang lolos → klaim garansi & reputasi turun (brief §3.2).
+  if (chance(draft.rng, defectChance(draft))) {
+    const claim = Math.round(
+      project.contractValueUsd * WARRANTY_CLAIM_FRACTION * departmentValue(draft, 'legal'),
+    );
+    postTransaction(draft, 'penalty', -claim);
+    changeReputation(draft, region, REPUTATION_DEFECT);
+    addLog(draft, 'defect', { shipType: project.shipType, claimUsd: claim }, true);
+  }
   addLog(
     draft,
     'projectDelivered',
@@ -280,23 +314,29 @@ function workOn(draft: GameState, project: Project, hours: number): void {
       return;
     }
     const stageHours = stage.share * project.totalHours;
-    const wanted = Math.min(left, stageHours - project.stageHoursDone);
+    // Departemen tahap ini mempercepat/memperlambat: 1 jam kerja = `speed` jam progres.
+    const speed = stageFactor(draft, stage.id, project.kind === 'newbuild');
+    const use = materialUseFactor(draft);
+    const wanted = Math.min(left * speed, stageHours - project.stageHoursDone);
     let feasible = wanted;
     for (const m of MATERIALS) {
       const need = stageMaterialNeed(project, stage, m);
       if (need <= 0) continue;
-      const perHour = need / stageHours;
+      const perHour = (need * use) / stageHours;
       feasible = Math.min(feasible, draft.inventory[m] / perHour);
     }
     feasible = Math.max(0, feasible);
     for (const m of MATERIALS) {
       const need = stageMaterialNeed(project, stage, m);
       if (need > 0) {
-        draft.inventory[m] = Math.max(0, draft.inventory[m] - (need / stageHours) * feasible);
+        draft.inventory[m] = Math.max(
+          0,
+          draft.inventory[m] - ((need * use) / stageHours) * feasible,
+        );
       }
     }
     project.stageHoursDone += feasible;
-    left -= feasible;
+    left -= feasible / speed;
     if (project.stageHoursDone >= stageHours - EPS) {
       completeStage(draft, project, stage);
       // Tahap berikutnya mungkin butuh dock: tunggu alokasi besok.
@@ -317,7 +357,10 @@ function workOn(draft: GameState, project: Project, hours: number): void {
 export function runProduction(draft: GameState): void {
   const active = draft.projects.filter((p) => p.status === 'active');
   if (active.length > 0) {
-    const workable = active.filter((p) => !(currentStage(p)?.needsBerth && p.berthId === null));
+    const down = new Set(draft.facilities.filter((f) => f.downDays > 0).map((f) => f.id));
+    const workable = active.filter(
+      (p) => !(currentStage(p)?.needsBerth && (p.berthId === null || down.has(p.berthId))),
+    );
     for (const p of active) {
       if (!workable.includes(p)) setBlocked(draft, p, 'berth');
     }
@@ -349,7 +392,8 @@ export function applyPenalties(draft: GameState): void {
       );
     }
     const cap = Math.round(project.contractValueUsd * PENALTY_CAP_FRACTION);
-    const penalty = Math.min(project.penaltyPerDayUsd, cap - project.penaltyPaidUsd);
+    const daily = Math.round(project.penaltyPerDayUsd * departmentValue(draft, 'legal'));
+    const penalty = Math.min(daily, cap - project.penaltyPaidUsd);
     if (penalty > 0) {
       project.penaltyPaidUsd += penalty;
       postTransaction(draft, 'penalty', -penalty);

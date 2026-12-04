@@ -15,6 +15,7 @@ import { LEDGER_CATEGORIES, monthIndex, monthlyReport, profitAndLoss } from '../
 import { formatMoney, formatMonth } from '../../i18n';
 import { useLang } from '../../i18n/langStore';
 import { useGame } from '../../store/gameStore';
+import { HedgePanel, LoansPanel } from '../components/FinancePanels';
 import { Panel } from '../components/Panel';
 
 const AXIS = { fill: '#94a3b8', fontSize: 12 };
@@ -144,6 +145,8 @@ export function FinanceScreen() {
           </div>
         )}
       </Panel>
+      <LoansPanel />
+      <HedgePanel />
     </main>
   );
 }

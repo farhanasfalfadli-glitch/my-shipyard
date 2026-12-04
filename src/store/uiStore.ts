@@ -14,8 +14,12 @@ export interface Toast {
   event: GameEvent;
 }
 
+export type Dialog = 'save' | 'load' | null;
+
 interface UiState {
   tool: Tool;
+  dialog: Dialog;
+  setDialog: (dialog: Dialog) => void;
   overlay: CoverageType | null;
   selectedFacilityId: string | null;
   toasts: Toast[];
@@ -34,6 +38,10 @@ const MAX_TOASTS = 4;
 /** State tampilan saja (tidak disimpan di save). */
 export const useUi = create<UiState>()((set) => ({
   tool: { mode: 'select' },
+  dialog: null,
+  setDialog: (dialog) => {
+    set({ dialog });
+  },
   overlay: null,
   selectedFacilityId: null,
   toasts: [],
@@ -64,6 +72,12 @@ export const useUi = create<UiState>()((set) => ({
     set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
   },
   reset: () => {
-    set({ tool: { mode: 'select' }, overlay: null, selectedFacilityId: null, toasts: [] });
+    set({
+      tool: { mode: 'select' },
+      dialog: null,
+      overlay: null,
+      selectedFacilityId: null,
+      toasts: [],
+    });
   },
 }));

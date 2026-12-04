@@ -1,7 +1,8 @@
 import { produce } from 'immer';
+import { EVENTS } from '../../data/events';
 import { createNewGame } from '../newGame';
 import { tick } from '../tick';
-import type { GameState, Tender } from '../types';
+import type { FacilityKind, GameState, Tender } from '../types';
 
 export function run(state: GameState, days: number): GameState {
   let s = state;
@@ -29,5 +30,36 @@ export function firstTugboatTender(state: GameState): Tender {
 export function richGame(seed = 1): GameState {
   return produce(createNewGame(seed, 'Uji'), (d) => {
     d.inventory = { steel: 100_000, machinery: 10_000, electronics: 10_000, paint: 10_000 };
+  });
+}
+
+/** Tambah gedung jadi (sudah tersambung jalan utama y=16) untuk menguji departemen. */
+export function withFacility(
+  state: GameState,
+  kind: FacilityKind,
+  x = 26,
+  y = 17,
+  level = 1,
+): GameState {
+  return produce(state, (d) => {
+    d.facilities.push({
+      id: `test-${kind}-${String(d.facilities.length)}`,
+      kind,
+      locationId: 'batam',
+      level,
+      x,
+      y,
+      rotated: false,
+      constructionDaysLeft: 0,
+      investedUsd: 500_000,
+      downDays: 0,
+    });
+  });
+}
+
+/** Matikan event acak (semua cooldown sangat jauh) agar test fokus pada satu mekanisme. */
+export function noEvents(state: GameState): GameState {
+  return produce(state, (d) => {
+    for (const e of EVENTS) d.eventCooldowns[e.id] = Number.MAX_SAFE_INTEGER;
   });
 }

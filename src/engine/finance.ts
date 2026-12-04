@@ -3,7 +3,11 @@ import { FACILITIES } from '../data/facilities';
 import { LOCATIONS } from '../data/locations';
 import { ROLES } from '../data/roles';
 import { monthIndex } from './calendar';
+import { BANKRUPTCY_DAYS } from '../data/finance';
 import { LEDGER_MONTHS_KEPT } from './constants';
+import { wageFactor } from './departments';
+import { headSalaries } from './heads';
+import { dailyInterest } from './loans';
 import { addLog } from './log';
 import type { Facility, GameState, LedgerCategory, WorkGroup } from './types';
 
@@ -21,15 +25,19 @@ export function dailyCostOfFacility(facility: Facility): number {
 }
 
 export interface DailyCosts {
+  /** Upah pekerja (× lembur/kebijakan) + gaji kepala departemen. */
   wages: number;
   facilities: number;
+  interest: number;
   total: number;
 }
 
 export function dailyCosts(state: GameState): DailyCosts {
-  const wages = state.workforce.reduce((sum, g) => sum + dailyWageOf(g), 0);
+  const base = state.workforce.reduce((sum, g) => sum + dailyWageOf(g), 0);
+  const wages = Math.round(base * wageFactor(state)) + headSalaries(state);
   const facilities = state.facilities.reduce((sum, f) => sum + dailyCostOfFacility(f), 0);
-  return { wages, facilities, total: wages + facilities };
+  const interest = dailyInterest(state);
+  return { wages, facilities, interest, total: wages + facilities + interest };
 }
 
 /** Berapa hari kas cukup untuk biaya harian sekarang. `Infinity` jika tidak ada biaya. */
@@ -73,6 +81,23 @@ export function applyDailyCosts(draft: GameState): void {
   const costs = dailyCosts(draft);
   postTransaction(draft, 'wages', -costs.wages);
   postTransaction(draft, 'facilities', -costs.facilities);
+  postTransaction(draft, 'interest', -costs.interest);
+}
+
+/** Kalah (brief §3.10): kas negatif 60 hari berturut-turut → bangkrut. */
+export function checkBankruptcy(draft: GameState): void {
+  if (draft.company.cash >= 0) {
+    draft.negativeCashDays = 0;
+    return;
+  }
+  draft.negativeCashDays += 1;
+  if (draft.negativeCashDays === 1 || draft.negativeCashDays === BANKRUPTCY_DAYS - 15) {
+    addLog(draft, 'cashNegative', { days: BANKRUPTCY_DAYS - draft.negativeCashDays }, true);
+  }
+  if (draft.negativeCashDays >= BANKRUPTCY_DAYS) {
+    draft.gameOver = { day: draft.day, reason: 'bankrupt' };
+    addLog(draft, 'bankrupt', {}, true);
+  }
 }
 
 /** Event penting (auto-pause) saat kas pertama kali turun di bawah ambang merah. */

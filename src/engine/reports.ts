@@ -12,6 +12,9 @@ export const LEDGER_CATEGORIES: readonly LedgerCategory[] = [
   'hiring',
   'severance',
   'penalty',
+  'interest',
+  'loan',
+  'event',
 ];
 
 export interface MonthReport {

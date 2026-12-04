@@ -10,6 +10,7 @@ import {
 import { postTransaction } from './finance';
 import { newId } from './ids';
 import { addLog } from './log';
+import { headquartersLevel } from './departments';
 import { mapOf, placementError, roadError, tileIndex } from './map';
 import type { Facility, FacilityKind, GameState } from './types';
 
@@ -41,11 +42,14 @@ export function isInUse(state: GameState, facilityId: string): boolean {
   return state.projects.some((p) => p.status === 'active' && p.berthId === facilityId);
 }
 
-export type FacilityActionBlocker = 'inUse' | 'constructing' | 'maxLevel' | 'cash' | 'required';
+export type FacilityActionBlocker =
+  'inUse' | 'constructing' | 'maxLevel' | 'hqLevel' | 'cash' | 'required';
 
 export function upgradeBlocker(state: GameState, f: Facility): FacilityActionBlocker | null {
   if (f.constructionDaysLeft > 0) return 'constructing';
   if (f.level >= MAX_FACILITY_LEVEL) return 'maxLevel';
+  // Level gedung lain dibatasi level kantor pusat (brief §3.2).
+  if (f.kind !== 'headOffice' && f.level >= headquartersLevel(state)) return 'hqLevel';
   if (isInUse(state, f.id)) return 'inUse';
   if (upgradeCost(f) > state.company.cash) return 'cash';
   return null;
@@ -85,6 +89,7 @@ export function build(
       rotated,
       constructionDaysLeft: FACILITIES[kind].buildDays,
       investedUsd: cost,
+      downDays: 0,
     });
     postTransaction(draft, 'construction', -cost);
   });

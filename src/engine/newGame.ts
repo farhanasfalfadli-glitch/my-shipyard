@@ -14,6 +14,7 @@ import { COMPETITORS } from '../data/competitors';
 import { produce } from 'immer';
 import { STATE_VERSION } from './constants';
 import { createYardMap } from './map';
+import { refreshHeadCandidates } from './heads';
 import { generateInitialTenders } from './tender';
 import { createRng } from './rng';
 import type { GameState } from './types';
@@ -34,6 +35,7 @@ export function createNewGame(seed: number, companyName: string): GameState {
     rotated: f.rotated,
     constructionDaysLeft: 0,
     investedUsd: FACILITIES[f.kind].buildCostUsd,
+    downDays: 0,
   }));
   const base: GameState = {
     version: STATE_VERSION,
@@ -53,6 +55,7 @@ export function createNewGame(seed: number, companyName: string): GameState {
       count: STARTING_WORKFORCE[role],
       skill: ROLES[role].defaultSkill,
       morale: DEFAULT_MORALE,
+      training: 0,
     })),
     inventory: { ...STARTING_INVENTORY },
     market: { steelPrice: STEEL_BASE_PRICE_USD, steelHistory: [] },
@@ -68,8 +71,21 @@ export function createNewGame(seed: number, companyName: string): GameState {
     log: [{ day: 0, kind: 'gameStarted', important: false, params: {} }],
     flags: { cashLowWarned: false },
     nextId: facilities.length + 1,
+    policy: { overtime: false, focus: 'balanced' },
+    heads: {},
+    headCandidates: [],
+    loans: [],
+    hedges: [],
+    pendingEvent: null,
+    eventCooldowns: {},
+    modifiers: [],
+    strikeDaysLeft: 0,
+    lastAccidentDay: null,
+    negativeCashDays: 0,
+    gameOver: null,
   };
   return produce(base, (draft) => {
     generateInitialTenders(draft);
+    refreshHeadCandidates(draft);
   });
 }

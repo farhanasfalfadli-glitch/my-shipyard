@@ -75,6 +75,24 @@ function utility(
   };
 }
 
+const OFFICE_NEEDS: readonly CoverageType[] = ['power'];
+
+/** Gedung kantor departemen: biaya/level kantor brief §3.7, butuh listrik, satu per jenis. */
+function office(width = 3, height = 3): FacilityData {
+  return {
+    category: 'office',
+    width,
+    height,
+    waterfront: false,
+    unique: true,
+    buildCostUsd: OFFICE_BASE_BUILD_COST_USD,
+    buildDays: OFFICE_BUILD_DAYS,
+    dailyCostUsd: OFFICE_DAILY_COST_PER_LEVEL_USD,
+    needs: OFFICE_NEEDS,
+    productionBonus: 0,
+  };
+}
+
 export const FACILITIES: Record<FacilityKind, FacilityData> = {
   // Brief §3.7 — biaya, waktu, biaya harian. Ukuran petak = keputusan desain (DECISIONS.md).
   slipwayS: production(10, 4, 3_000_000, 60, 1_500, true),
@@ -115,6 +133,22 @@ export const FACILITIES: Record<FacilityKind, FacilityData> = {
   clinic: utility(2, 2, 200_000, 80, { type: 'health', radius: 10 }),
   canteen: utility(3, 2, 150_000, 60, { type: 'food', radius: 10 }),
   park: utility(2, 2, 20_000, 5, { type: 'leisure', radius: 5 }, 'decoration'),
+  // Gedung departemen (M4): bengkel = produksi, sisanya kantor.
+  pipeShop: production(5, 4, 3_000_000, 45, 1_200, false),
+  electricalShop: production(4, 4, 2_500_000, 45, 1_000, false),
+  paintShop: production(6, 4, 3_500_000, 60, 1_500, false),
+  machineShop: production(4, 4, 2_500_000, 45, 1_000, false),
+  commercialOffice: office(),
+  estimatingOffice: office(),
+  designOffice: office(),
+  ppcOffice: office(),
+  procurementOffice: office(),
+  qcLab: office(3, 2),
+  hrdOffice: office(),
+  financeOffice: office(),
+  legalOffice: office(2, 2),
+  serverRoom: office(2, 2),
+  rndCenter: office(4, 3),
 };
 
 /** Urutan menu mode bangun. */
@@ -133,9 +167,29 @@ export const BUILD_MENU: readonly {
       'cuttingWeldingShop',
       'crane50',
       'crane200',
+      'pipeShop',
+      'electricalShop',
+      'paintShop',
+      'machineShop',
     ],
   },
   { category: 'storage', kinds: ['warehouse'] },
+  {
+    category: 'office',
+    kinds: [
+      'commercialOffice',
+      'estimatingOffice',
+      'designOffice',
+      'ppcOffice',
+      'procurementOffice',
+      'qcLab',
+      'hrdOffice',
+      'financeOffice',
+      'legalOffice',
+      'serverRoom',
+      'rndCenter',
+    ],
+  },
   { category: 'utility', kinds: ['substation', 'compressor', 'hsePost', 'clinic', 'canteen'] },
   { category: 'decoration', kinds: ['park'] },
 ];

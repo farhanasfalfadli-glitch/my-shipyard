@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DEPARTMENT_ORDER, DEPARTMENTS } from '../../data/departments';
 import { FACILITIES } from '../../data/facilities';
 import { MAX_FACILITY_LEVEL } from '../../data/map';
 import {
@@ -35,12 +36,18 @@ export function FacilityPanel({ game, facility }: { game: GameState; facility: F
   const upBlock = upgradeBlocker(game, facility);
   const sellBlock = sellBlocker(game, facility);
   const moveBlock = moveBlocker(game, facility);
+  const departments = DEPARTMENT_ORDER.filter((id) =>
+    DEPARTMENTS[id].buildings.includes(facility.kind),
+  );
 
   let status: string;
   let statusClass = 'text-sea-500';
   if (facility.constructionDaysLeft > 0) {
     status = t('panel.constructing', { days: facility.constructionDaysLeft });
     statusClass = 'text-safety-400';
+  } else if (facility.downDays > 0) {
+    status = t('panel.down', { days: facility.downDays });
+    statusClass = 'text-danger-400';
   } else if (!isConnected(game, facility)) {
     status = t('panel.disconnected');
     statusClass = 'text-danger-400';
@@ -61,6 +68,13 @@ export function FacilityPanel({ game, facility }: { game: GameState; facility: F
             {t('panel.level', { level: facility.level, max: MAX_FACILITY_LEVEL })} ·{' '}
             {t(`yard.category.${data.category}`)}
           </p>
+          {departments.length > 0 && (
+            <p className="text-xs text-steel-400">
+              {t('panel.departments', {
+                list: departments.map((id) => t(`dept.${id}`)).join(', '),
+              })}
+            </p>
+          )}
         </div>
         <button
           type="button"

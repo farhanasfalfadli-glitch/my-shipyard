@@ -1,10 +1,18 @@
 import { produce } from 'immer';
 import { describe, expect, it } from 'vitest';
 import { NEWBUILD_STAGES, PENALTY_CAP_FRACTION } from '../../data/contracts';
-import { MATERIAL_LEAD_DAYS } from '../../data/market';
 import { OWNER_RELATION_START } from '../../data/tenders';
 import { applyAction } from '../actions';
+import {
+  departmentValue,
+  materialPriceFactor,
+  materialUseFactor,
+  productionFactor,
+  stageFactor,
+} from '../departments';
+import { leadDays, orderCost } from '../materials';
 import { createNewGame } from '../newGame';
+import { workforceFactor } from '../workforce';
 import {
   allocateBerths,
   materialShortfall,
@@ -39,8 +47,11 @@ function repairTender(base: Tender, repairType: RepairType = 'docking', days = 1
 }
 
 describe('produksi New Building', () => {
-  it('jam produksi awal = 40 pekerja produksi × 8 jam × skill 2', () => {
-    expect(productionHoursPerDay(createNewGame(1, 'A'))).toBeCloseTo(320);
+  it('jam produksi awal = 40 pekerja produksi × 8 jam × skill 2 × moral', () => {
+    const s = createNewGame(1, 'A');
+    // Galangan awal: departemen produksi netral, hanya moral (70) yang berpengaruh.
+    expect(productionFactor(s)).toBe(1);
+    expect(productionHoursPerDay(s)).toBeCloseTo(320 * workforceFactor(s));
   });
 
   it('progres harian = jam tersedia ÷ jam-orang dibutuhkan', () => {
@@ -49,7 +60,8 @@ describe('produksi New Building', () => {
     const s1 = tick(withContract(s0, t));
     const p = s1.projects[0];
     expect(p).toBeDefined();
-    if (p) expect(projectProgress(p)).toBeCloseTo(320 / 28_000, 6);
+    const hours = productionHoursPerDay(s0) * stageFactor(s0, 'steelCutting', true);
+    if (p) expect(projectProgress(p)).toBeCloseTo(hours / 28_000, 6);
   });
 
   it('6 tahap: pembayaran cair 10/15/20/20/0/35% dan total = nilai kontrak', () => {
@@ -90,11 +102,13 @@ describe('produksi New Building', () => {
     expect(s.projects[0]?.stageHoursDone).toBe(0);
     expect(s.projects[0]?.blocked).toBe('material');
     expect(s.log.some((e) => e.kind === 'materialShortage' && e.important)).toBe(true);
-    expect(materialShortfall(s).steel).toBe(400);
+    // 400 t kebutuhan × pemborosan tanpa departemen Estimating.
+    const need = Math.ceil(400 * materialUseFactor(s));
+    expect(materialShortfall(s).steel).toBe(need);
 
-    s = applyAction(s, { type: 'orderMaterial', material: 'steel', quantity: 400 });
+    s = applyAction(s, { type: 'orderMaterial', material: 'steel', quantity: need });
     expect(materialShortfall(s).steel).toBe(0);
-    s = run(s, MATERIAL_LEAD_DAYS.steel);
+    s = run(s, leadDays(s, 'steel'));
     expect(s.inventory.steel).toBeGreaterThan(0);
     s = tick(s);
     expect(s.projects[0]?.stageHoursDone).toBeGreaterThan(0);
@@ -104,7 +118,9 @@ describe('produksi New Building', () => {
   it('pesan material: bayar di muka, tolak jika kas kurang', () => {
     const s0 = createNewGame(1, 'A');
     const s1 = applyAction(s0, { type: 'orderMaterial', material: 'paint', quantity: 10 });
-    expect(s1.company.cash).toBe(s0.company.cash - 50_000);
+    expect(s1.company.cash).toBe(s0.company.cash - orderCost(s0, 'paint', 10));
+    // Tanpa kantor procurement harga 5% lebih mahal (departemen lemah).
+    expect(orderCost(s0, 'paint', 10)).toBe(Math.round(50_000 * materialPriceFactor(s0)));
     expect(s1.materialOrders).toHaveLength(1);
     const broke = produce(s0, (d) => {
       d.company.cash = 100;
@@ -120,7 +136,10 @@ describe('produksi New Building', () => {
     let s = withContract(s0, t, 1_000_000);
     s = run(s, 11);
     expect(s.log.some((e) => e.kind === 'projectLate')).toBe(true);
-    expect(s.projects[0]?.penaltyPaidUsd).toBe(t.penaltyPerDayUsd);
+    // Tanpa kantor legal penalti lebih berat.
+    expect(s.projects[0]?.penaltyPaidUsd).toBe(
+      Math.round(t.penaltyPerDayUsd * departmentValue(s0, 'legal')),
+    );
     s = runUntil(s, (x) => x.projects[0]?.status === 'delivered');
     expect(s.projects[0]?.penaltyPaidUsd).toBeLessThanOrEqual(1_000_000 * PENALTY_CAP_FRACTION);
     expect(s.ownerRelations[t.ownerId]).toBeLessThan(OWNER_RELATION_START);

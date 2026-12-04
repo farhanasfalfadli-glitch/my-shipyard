@@ -11,7 +11,7 @@ export function watchNotifications(
 ): () => void {
   return store.subscribe((state, prev) => {
     if (!state.game || !prev.game || state.game === prev.game) return;
-    if (state.game.day < prev.game.day) return;
+    if (state.session !== prev.session) return;
     const seen = new Set(prev.game.log);
     const fresh = state.game.log.filter(
       (e) => !seen.has(e) && (e.important || ALSO_TOAST.has(e.kind)),

@@ -8,6 +8,7 @@ import {
 import { LOCATIONS } from '../../data/locations';
 import { LANGS, formatMoney } from '../../i18n';
 import { useLang } from '../../i18n/langStore';
+import { useUi } from '../../store/uiStore';
 import { Button } from '../components/Button';
 
 interface TitleScreenProps {
@@ -18,6 +19,7 @@ export function TitleScreen({ onStart }: TitleScreenProps) {
   const { lang, setLang, t } = useLang();
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState(DEFAULT_COMPANY_NAME);
+  const setDialog = useUi((s) => s.setDialog);
 
   const submit = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -85,7 +87,12 @@ export function TitleScreen({ onStart }: TitleScreenProps) {
             >
               {t('title.newGame')}
             </Button>
-            <Button variant="secondary" disabled title={t('title.comingSoon')}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setDialog('load');
+              }}
+            >
               {t('title.loadGame')}
             </Button>
           </nav>

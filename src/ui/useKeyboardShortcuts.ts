@@ -9,6 +9,8 @@ export function useKeyboardShortcuts(): void {
       const target = e.target as HTMLElement | null;
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Dialog terbuka: waktu tidak boleh diubah dari keyboard.
+      if (document.querySelector('[aria-modal="true"]')) return;
       const { game, togglePause, setSpeed } = gameStore.getState();
       if (!game) return;
       if (e.code === 'Space') {

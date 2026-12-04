@@ -73,6 +73,23 @@ export function formatNumber(lang: Lang, value: number): string {
   return new Intl.NumberFormat(LOCALES[lang]).format(value);
 }
 
+/** Angka desimal, mis. `1,05` (id) / `1.05` (en). */
+export function formatDecimal(lang: Lang, value: number, digits = 2): string {
+  return new Intl.NumberFormat(LOCALES[lang], {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: digits,
+  }).format(value);
+}
+
+/** Persen dari pecahan, mis. 0,035 → `3,5%`. `signed` menambah tanda + untuk nilai positif. */
+export function formatPercent(lang: Lang, fraction: number, digits = 1, signed = false): string {
+  return new Intl.NumberFormat(LOCALES[lang], {
+    style: 'percent',
+    maximumFractionDigits: digits,
+    signDisplay: signed ? 'exceptZero' : 'auto',
+  }).format(fraction);
+}
+
 /** Label bulan dari indeks bulan game (0 = Jan tahun awal), mis. `Jan 2027`. */
 export function formatMonth(lang: Lang, startYear: number, month: number): string {
   return new Intl.DateTimeFormat(LOCALES[lang], {

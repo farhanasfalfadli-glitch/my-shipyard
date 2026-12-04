@@ -4,7 +4,7 @@ import { TENDER_VALID_DAYS } from '../../data/tenders';
 import { applyAction } from '../actions';
 import { createNewGame } from '../newGame';
 import { bidBlocker, bidLimits, winChance } from '../tender';
-import { firstTugboatTender, run } from './helpers';
+import { firstTugboatTender, run, runUntil } from './helpers';
 
 describe('papan tender', () => {
   it('game baru punya tender tugboat yang bisa ditawar', () => {
@@ -33,9 +33,9 @@ describe('papan tender', () => {
   });
 
   it('tender kapal yang belum punya fasilitas terkunci', () => {
-    let s = createNewGame(9, 'A');
-    s = run(s, 120);
-    const big = s.tenders.find((t) => t.shipType === 'osv' || t.shipType === 'generalCargo');
+    const isBig = (shipType: string) => shipType === 'osv' || shipType === 'generalCargo';
+    const s = runUntil(createNewGame(9, 'A'), (x) => x.tenders.some((t) => isBig(t.shipType)), 400);
+    const big = s.tenders.find((t) => isBig(t.shipType));
     expect(big).toBeDefined();
     if (big) expect(bidBlocker(s, big)).toBe('facility');
   });

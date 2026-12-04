@@ -34,3 +34,6 @@ export const BID_DURATION_MAX_RATIO = 1.5;
 export const OWNER_RELATION_START = 50;
 export const OWNER_RELATION_ON_TIME = 10;
 export const OWNER_RELATION_LATE = -10;
+
+/** Pesanan ulang pemilik setia (event): harga acuan +10%, satu pesaing saja. */
+export const LOYAL_TENDER_PRICE_BONUS = 1.1;

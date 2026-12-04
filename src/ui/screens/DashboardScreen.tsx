@@ -42,6 +42,7 @@ export function DashboardScreen() {
           {t('dash.dailyCostDetail', {
             wagesUsd: formatMoney(lang, costs.wages),
             facilitiesUsd: formatMoney(lang, costs.facilities),
+            interestUsd: formatMoney(lang, costs.interest),
           })}
         </Stat>
         <Stat

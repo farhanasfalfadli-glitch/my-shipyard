@@ -30,7 +30,98 @@ export type FacilityKind =
   | 'hsePost'
   | 'clinic'
   | 'canteen'
-  | 'park';
+  | 'park'
+  // Gedung departemen (M4).
+  | 'commercialOffice'
+  | 'estimatingOffice'
+  | 'designOffice'
+  | 'ppcOffice'
+  | 'procurementOffice'
+  | 'pipeShop'
+  | 'electricalShop'
+  | 'paintShop'
+  | 'machineShop'
+  | 'qcLab'
+  | 'hrdOffice'
+  | 'financeOffice'
+  | 'legalOffice'
+  | 'serverRoom'
+  | 'rndCenter';
+
+/** 22 departemen galangan (brief §3.2). */
+export type DepartmentId =
+  | 'ceo'
+  | 'marketing'
+  | 'estimating'
+  | 'engineering'
+  | 'ppc'
+  | 'procurement'
+  | 'logistics'
+  | 'hull'
+  | 'outfitting'
+  | 'electrical'
+  | 'painting'
+  | 'docking'
+  | 'repairWorkshop'
+  | 'qaqc'
+  | 'hse'
+  | 'maintenance'
+  | 'hrd'
+  | 'finance'
+  | 'legal'
+  | 'it'
+  | 'rnd'
+  | 'generalAffairs';
+
+/** Kebijakan direksi (brief §3.2 CEO Office). */
+export type Focus = 'balanced' | 'cost' | 'quality' | 'speed';
+
+export type TraitId =
+  | 'frugal'
+  | 'perfectionist'
+  | 'driven'
+  | 'caring'
+  | 'safetyFirst'
+  | 'negotiator'
+  | 'veteran'
+  | 'rainmaker';
+
+/** Kepala departemen fiktif. */
+export interface DepartmentHead {
+  id: string;
+  name: string;
+  trait: TraitId;
+  salaryUsd: number;
+}
+
+export interface Loan {
+  id: string;
+  /** 0 = bunga terendah. */
+  tier: number;
+  principalUsd: number;
+  /** Bunga per tahun saat diambil (sudah termasuk efek departemen keuangan). */
+  ratePerYear: number;
+  takenDay: number;
+}
+
+/** Kontrak harga tetap baja (hedging). */
+export interface Hedge {
+  id: string;
+  tons: number;
+  priceUsd: number;
+  expiresDay: number;
+}
+
+/** Pengali sementara dari event (mis. badai: produksi ×0,7 selama 30 hari). */
+export type TimedModifierKey =
+  'production' | 'tenderCount' | 'tenderPrice' | 'materialPrice' | 'accident';
+
+export interface TimedModifier {
+  key: TimedModifierKey;
+  factor: number;
+  daysLeft: number;
+  source: string;
+}
 
 /** Jenis jangkauan utilitas/fasilitas (brief §3.1). */
 export type CoverageType = 'power' | 'air' | 'hse' | 'health' | 'food' | 'leisure';
@@ -50,6 +141,8 @@ export interface Facility {
   constructionDaysLeft: number;
   /** Total biaya bangun + upgrade (dasar refund jual). */
   investedUsd: number;
+  /** > 0 = berhenti karena kecelakaan/kerusakan. */
+  downDays: number;
 }
 
 export interface YardMap {
@@ -71,6 +164,8 @@ export interface WorkGroup {
   skill: number;
   /** 0–100 */
   morale: number;
+  /** Progres pelatihan menuju skill berikutnya (0–1). */
+  training: number;
 }
 
 export type LedgerCategory =
@@ -82,7 +177,10 @@ export type LedgerCategory =
   | 'materials'
   | 'penalty'
   | 'construction'
-  | 'sale';
+  | 'sale'
+  | 'interest'
+  | 'loan'
+  | 'event';
 
 /** Satu baris ledger = total satu kategori dalam satu bulan game (USD bilangan bulat, biaya bernilai negatif). */
 export interface LedgerEntry {
@@ -111,7 +209,21 @@ export type LogKind =
   | 'variationAccepted'
   | 'variationDeclined'
   | 'constructionDone'
-  | 'facilitySold';
+  | 'facilitySold'
+  | 'accident'
+  | 'strike'
+  | 'strikeEnded'
+  | 'skillUp'
+  | 'defect'
+  | 'eventOccurred'
+  | 'eventResolved'
+  | 'loanTaken'
+  | 'loanRepaid'
+  | 'hedgeBought'
+  | 'headHired'
+  | 'headLeft'
+  | 'cashNegative'
+  | 'bankrupt';
 
 export type ShipType =
   | 'tugboat'
@@ -240,6 +352,23 @@ export interface GameState {
   flags: { cashLowWarned: boolean };
   /** Counter untuk id unik yang deterministik. */
   nextId: number;
+  // ---------------------------------------------------------------- M4
+  policy: { overtime: boolean; focus: Focus };
+  heads: Partial<Record<DepartmentId, DepartmentHead>>;
+  /** Kandidat kepala departemen (diperbarui tiap bulan). */
+  headCandidates: DepartmentHead[];
+  loans: Loan[];
+  hedges: Hedge[];
+  /** Event yang menunggu jawaban pemain. */
+  pendingEvent: { id: string; day: number } | null;
+  /** Hari paling awal event boleh muncul lagi. */
+  eventCooldowns: Record<string, number>;
+  modifiers: TimedModifier[];
+  strikeDaysLeft: number;
+  lastAccidentDay: number | null;
+  /** Hari berturut-turut dengan kas negatif (bangkrut di 60). */
+  negativeCashDays: number;
+  gameOver: { day: number; reason: 'bankrupt' } | null;
 }
 
 export type PlayerAction =
@@ -255,4 +384,11 @@ export type PlayerAction =
   | { type: 'removeRoad'; x: number; y: number }
   | { type: 'moveFacility'; facilityId: string; x: number; y: number; rotated: boolean }
   | { type: 'sellFacility'; facilityId: string }
-  | { type: 'upgradeFacility'; facilityId: string };
+  | { type: 'upgradeFacility'; facilityId: string }
+  | { type: 'setPolicy'; overtime?: boolean; focus?: Focus }
+  | { type: 'hireHead'; candidateId: string; departmentId: DepartmentId }
+  | { type: 'fireHead'; departmentId: DepartmentId }
+  | { type: 'takeLoan'; tier: number; amountUsd: number }
+  | { type: 'repayLoan'; loanId: string; amountUsd: number }
+  | { type: 'buyHedge'; tons: number; days: number }
+  | { type: 'answerEvent'; optionIndex: number };
