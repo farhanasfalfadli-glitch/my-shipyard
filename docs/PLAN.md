@@ -35,19 +35,19 @@ DoD: test determinisme 365 tick lulus; kas berkurang sesuai biaya harian.
 ## M2 – Kontrak & produksi
 DoD: bisa menang tender tugboat dan menyerahkannya; uang cair sesuai tabel 3.5 (dites).
 
-- [ ] M2.1 `data/ships.ts` (tabel 3.4) + `data/contracts.ts` (tahap & persentase 3.5, repair 50/50)
-- [ ] M2.2 `data/owners.ts` + `data/competitors.ts` (fiktif)
-- [ ] M2.3 Generator tender (2–4/minggu, berlaku 14 hari) + test
-- [ ] M2.4 Rumus peluang menang (`engine/tender.ts`) + pesaing AI + test
-- [ ] M2.5 Action tawar/terima/tolak tender + resolusi tender + test
-- [ ] M2.6 Material & inventori + pemesanan + hedging harga baja + test (random walk baja sudah ada di M1)
-- [ ] M2.7 Produksi New Building: 6 tahap, progres harian, berhenti tanpa material + test
-- [ ] M2.8 Pembayaran bertahap 10/15/20/20/35 + penalti terlambat + test
-- [ ] M2.9 Repair: kontrak 7–45 hari, 50/50, temuan tambahan & variation order + test
-- [ ] M2.10 Alokasi dock/slipway (repair vs NB berebut) + test
-- [ ] M2.11 Hubungan pemilik kapal (0–100) + test
-- [ ] M2.12 Test skenario: menang tender tugboat → serahkan → total uang cair = 100% kontrak
-- [ ] M2.13 UI sementara: daftar tender + form tawaran + daftar proyek
+- [x] M2.1 `data/ships.ts` (tabel 3.4) + `data/contracts.ts` (tahap & persentase 3.5, repair 50/50)
+- [x] M2.2 `data/owners.ts` + `data/competitors.ts` (fiktif)
+- [x] M2.3 Generator tender (2–4/minggu, berlaku 14 hari) + test
+- [x] M2.4 Rumus peluang menang (`engine/tender.ts`) + pesaing AI + test
+- [x] M2.5 Action tawar/terima/tolak tender + resolusi tender + test
+- [x] M2.6 Material & inventori + pemesanan + test (random walk baja di M1; hedging dipindah ke M4.7)
+- [x] M2.7 Produksi New Building: 6 tahap, progres harian, berhenti tanpa material + test
+- [x] M2.8 Pembayaran bertahap 10/15/20/20/35 + penalti terlambat + test
+- [x] M2.9 Repair: kontrak 7–45 hari, 50/50, temuan tambahan & variation order + test
+- [x] M2.10 Alokasi dock/slipway (repair vs NB berebut) + test
+- [x] M2.11 Hubungan pemilik kapal (0–100) + test
+- [x] M2.12 Test skenario: menang tender tugboat → serahkan → total uang cair = 100% kontrak
+- [x] M2.13 UI sementara: tab Tender (form tawaran + peluang menang), Proyek, Gudang + E2E
 
 ## M3 – UI lengkap
 DoD: semua layar terhubung ke state; tidak ada error di console.
@@ -77,7 +77,7 @@ DoD: simulasi 3 tahun otomatis (bot sederhana) tanpa crash; save–load menghasi
 - [ ] M4.4 Aliran logistik: jarak gudang→fabrikasi→blok→dock memengaruhi kecepatan + test
 - [ ] M4.5 Tenaga kerja: rekrut/PHK, skill, moral, lembur, mogok + test
 - [ ] M4.6 HSE & kecelakaan (dock berhenti 3–10 hari) + test
-- [ ] M4.7 Pinjaman 3 tier, limit, bunga harian + test
+- [ ] M4.7 Pinjaman 3 tier, limit, bunga harian + hedging harga baja (kontrak harga tetap) + test
 - [ ] M4.8 Reputasi per wilayah + test
 - [ ] M4.9 `data/events.ts` 15 event + mesin event (syarat, peluang, pilihan, efek) + test
 - [ ] M4.10 Kondisi kalah: kas negatif 60 hari + test
