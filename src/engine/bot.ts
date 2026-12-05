@@ -4,6 +4,10 @@ import { loanAvailable } from './loans';
 import { orderCost } from './materials';
 import { materialShortfall } from './production';
 import { bidBlocker } from './tender';
+import { RESEARCH } from '../data/research';
+import { LOCATION_ORDER, LOCATIONS } from '../data/locations';
+import { researchBlocker } from './research';
+import { locationBlocker } from './locations';
 import type { GameState, Material, PlayerAction } from './types';
 
 const MATERIALS: readonly Material[] = ['steel', 'machinery', 'electronics', 'paint'];
@@ -12,6 +16,8 @@ const BOT_MIN_CASH_TO_BID = 1_000_000;
 const BOT_LOAN_TRIGGER = 1_000_000;
 const BOT_LOAN_AMOUNT = 2_000_000;
 const BOT_REPAY_ABOVE = 12_000_000;
+/** Riset/ekspansi hanya bila kas tetap di atas cadangan ini setelah membayar. */
+const BOT_RESERVE = 15_000_000;
 
 /**
  * Bot sederhana untuk simulasi panjang & balancing: menawar tender yang bisa dikerjakan,
@@ -59,6 +65,18 @@ export function botActions(state: GameState): PlayerAction[] {
       budget -= cost;
     }
   }
+
+  // M5: riset termurah yang tersedia, lalu buka lokasi berikutnya, selama kas tetap aman.
+  if (!state.research.active) {
+    const next = RESEARCH.filter((r) => researchBlocker(state, r.id) === null).sort(
+      (a, b) => a.costUsd - b.costUsd,
+    )[0];
+    if (next && state.company.cash - next.costUsd > BOT_RESERVE)
+      actions.push({ type: 'startResearch', researchId: next.id });
+  }
+  const location = LOCATION_ORDER.find((id) => locationBlocker(state, id) === null);
+  if (location && state.company.cash - LOCATIONS[location].openCostUsd > BOT_RESERVE * 2)
+    actions.push({ type: 'openLocation', locationId: location });
 
   if (state.company.cash < BOT_LOAN_TRIGGER) {
     for (let tier = 0; tier < 3; tier++) {

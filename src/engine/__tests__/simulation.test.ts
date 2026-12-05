@@ -59,6 +59,9 @@ describe(`simulasi ${String(YEARS)} tahun dengan bot`, () => {
         expect(
           delivered + s.projects.filter((p) => p.status === 'delivered').length,
         ).toBeGreaterThan(0);
+        // M5: progres level & riset berjalan (lihat docs/BALANCING.md).
+        expect(s.progression.level).toBeGreaterThanOrEqual(5);
+        expect(s.research.done.length).toBeGreaterThanOrEqual(3);
       },
     );
   }

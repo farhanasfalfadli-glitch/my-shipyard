@@ -92,19 +92,22 @@ DoD: simulasi 3 tahun otomatis (bot sederhana) tanpa crash; save–load menghasi
 ## M5 – Konten & polish
 DoD: tester baru menyelesaikan kapal pertama < 15 menit; catatan balancing di `docs/BALANCING.md`.
 
-- [ ] M5.1 Level galangan 1–20 + XP + unlock + test
-- [ ] M5.2 Misi harian/mingguan + pencapaian + test
-- [ ] M5.3 Dekorasi & skor kesan
-- [ ] M5.4 Riset: 12–15 node, 3 cabang + test
-- [ ] M5.5 6 lokasi internasional + ekspansi + test
-- [ ] M5.6 Mode Karier (target bertingkat) & Sandbox
-- [ ] M5.7 Animasi peta: pekerja, forklift/truk, crane, kapal tumbuh, siang-malam, cuaca
-- [ ] M5.8 Tutorial interaktif 7 langkah (bisa dilewati)
-- [ ] M5.9 Tooltip istilah maritim
-- [ ] M5.10 Audio opsional + mute diingat
-- [ ] M5.11 Balancing pass dengan bot + `docs/BALANCING.md`
-- [ ] M5.12 Uji performa: 10x, 20 proyek, 500 objek ≥ 50 fps
-- [ ] M5.13 Playtest: kapal pertama < 15 menit
+- [x] M5.1 Level galangan 1–20 + XP (serah kapal, tahap, misi, pencapaian) + unlock gedung/kapal/lokasi per level + test
+- [x] M5.2 Lahan tambahan per blok 16×16 (dibeli, butuh level) + test
+- [x] M5.3 Statistik perusahaan, misi singkat & besar, pencapaian + test
+- [x] M5.4 Dekorasi (pagar, tiang bendera, papan nama, patung jangkar, air mancur) & skor kesan + test
+- [x] M5.5 Riset: 15 node, 3 cabang (Produksi, Teknologi Kapal, Manajemen) + test
+- [x] M5.6 6 lokasi: ekspansi, peta & tenaga kerja per lokasi, proyek per lokasi, pasar regional, pajak, cuaca + test
+- [x] M5.7 Mode Karier (target bertingkat) & Sandbox + test
+- [x] M5.8 Save v3 + migrasi v2→v3 + test
+- [x] M5.9 UI: level/XP, misi & pencapaian, riset, dunia/ekspansi, lahan, pemilih lokasi, mode di game baru
+- [x] M5.10 Tutorial interaktif 7 langkah (bisa dilewati) + test langkah
+- [x] M5.11 Tooltip istilah maritim
+- [x] M5.12 Audio opsional (Web Audio, tanpa aset) + mute diingat; pintasan S = simpan
+- [x] M5.13 Animasi peta: pekerja, forklift/truk, crane, kapal tumbuh, siang-malam, cuaca
+- [x] M5.14 Uji performa: 10x, 20 proyek, 500 objek ≥ 50 fps
+- [x] M5.15 Balancing pass dengan bot + `docs/BALANCING.md`
+- [x] M5.16 Playtest kapal pertama < 15 menit: E2E berwaktu ±2,6 menit di 1x (uji manual oleh pemilik masih disarankan)
 
 ## M6 – Rilis
 DoD: checklist "Deploy tanpa error" (§7.5) lulus 100%; URL produksi bisa dibuka.
