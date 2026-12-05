@@ -17,7 +17,9 @@ import {
   VARIATION_TRIGGER_PROGRESS,
   type StageData,
 } from '../data/contracts';
+import { STARTING_LOCATION } from '../data/economy';
 import { LOCATIONS } from '../data/locations';
+import { XP_STAGE } from '../data/progression';
 import { ownerById } from '../data/owners';
 import { SHIPS } from '../data/ships';
 import {
@@ -34,7 +36,7 @@ import {
   productionFactor,
   stageFactor,
 } from './departments';
-import { berthRank, capableBerths } from './facilities';
+import { berthRank, capableBerths, ownedCapableBerths } from './facilities';
 import { postTransaction } from './finance';
 import { newId } from './ids';
 import { addLog } from './log';
@@ -43,7 +45,8 @@ import { chance, nextRange } from './rng';
 import { ownerRelation } from './relations';
 import { changeReputation } from './reputation';
 import { workforceFactor } from './workforce';
-import type { Bid, GameState, Material, Project, Tender } from './types';
+import { addXp, deliveryXp } from './progression';
+import type { Bid, GameState, LocationId, Material, Project, Tender } from './types';
 
 const EPS = 1e-6;
 const MATERIALS: readonly Material[] = ['steel', 'machinery', 'electronics', 'paint'];
@@ -124,6 +127,7 @@ export function startProject(draft: GameState, tender: Tender, bid: Bid): void {
   const project: Project = {
     id: newId(draft, 'p'),
     kind: tender.kind,
+    locationId: projectLocation(draft, tender),
     ownerId: tender.ownerId,
     shipType: tender.shipType,
     repairType: tender.repairType,
@@ -153,7 +157,27 @@ export function startProject(draft: GameState, tender: Tender, bid: Bid): void {
 function receivePayment(draft: GameState, project: Project, amount: number): void {
   if (amount <= 0) return;
   project.paidUsd += amount;
+  draft.stats.revenueUsd += amount;
   postTransaction(draft, 'contractPayment', amount);
+}
+
+/**
+ * Lokasi pengerjaan: galangan yang punya slipway/dock cukup besar, utamakan wilayah pemilik kapal,
+ * lalu yang paling sedikit proyek aktifnya, lalu urutan kepemilikan (kantor pusat dulu).
+ */
+export function projectLocation(state: GameState, tender: Tender): LocationId {
+  const region = ownerById(tender.ownerId).region;
+  const owned = ownedCapableBerths(state, tender.shipType);
+  const candidates = state.locations.filter((loc) => owned.some((f) => f.locationId === loc));
+  const load = (loc: LocationId) =>
+    state.projects.filter((p) => p.status === 'active' && p.locationId === loc).length;
+  const best = [...candidates].sort(
+    (a, b) =>
+      Number(LOCATIONS[b].region === region) - Number(LOCATIONS[a].region === region) ||
+      load(a) - load(b) ||
+      state.locations.indexOf(a) - state.locations.indexOf(b),
+  )[0];
+  return best ?? state.locations[0] ?? STARTING_LOCATION;
 }
 
 // ---------------------------------------------------------------- dock / slipway
@@ -170,7 +194,7 @@ export function allocateBerths(draft: GameState): void {
   for (const project of waiting) {
     const used = new Set(draft.projects.map((p) => p.berthId));
     const free = capableBerths(draft, project.shipType)
-      .filter((f) => !used.has(f.id))
+      .filter((f) => f.locationId === project.locationId && !used.has(f.id))
       .sort((a, b) => berthRank(a) - berthRank(b));
     const berth = free[0];
     if (berth) project.berthId = berth.id;
@@ -188,19 +212,22 @@ function skillFactor(skill: number): number {
  * pekerja produksi × 8 jam × skill × produktivitas lokasi × efisiensi galangan (utilitas, crane, bengkel)
  * × departemen/kebijakan/event/logistik × moral & lembur (0 saat mogok). Faktor tahap diterapkan per proyek.
  */
-export function productionHoursPerDay(state: GameState): number {
+export function productionHoursPerDay(
+  state: GameState,
+  locationId: LocationId | undefined = state.locations[0],
+): number {
   return (
-    workforceHoursPerDay(state) *
-    yardProductionMultiplier(state) *
-    productionFactor(state) *
+    workforceHoursPerDay(state, locationId) *
+    yardProductionMultiplier(state, locationId) *
+    productionFactor(state, locationId) *
     workforceFactor(state)
   );
 }
 
-function workforceHoursPerDay(state: GameState): number {
+function workforceHoursPerDay(state: GameState, locationId: LocationId | undefined): number {
   const roles: readonly string[] = PRODUCTION_ROLES;
   return state.workforce
-    .filter((g) => roles.includes(g.role))
+    .filter((g) => g.locationId === locationId && roles.includes(g.role))
     .reduce(
       (sum, g) =>
         sum +
@@ -240,6 +267,7 @@ function completeStage(draft: GameState, project: Project, stage: StageData): vo
   if (isLast) {
     deliver(draft, project);
   } else {
+    if (project.kind === 'newbuild') addXp(draft, XP_STAGE);
     addLog(draft, 'stageCompleted', {
       shipType: project.shipType,
       stage: stage.id,
@@ -254,6 +282,15 @@ function deliver(draft: GameState, project: Project): void {
   project.berthId = null;
   project.blocked = null;
   const onTime = draft.day <= project.deadlineDay;
+  const stats = draft.stats;
+  if (project.kind === 'newbuild') {
+    stats.newbuildsDelivered += 1;
+    stats.shipsDelivered[project.shipType] = (stats.shipsDelivered[project.shipType] ?? 0) + 1;
+  } else {
+    stats.repairsDelivered += 1;
+  }
+  if (onTime) stats.onTimeDeliveries += 1;
+  addXp(draft, deliveryXp(project.contractValueUsd, onTime));
   const relation = ownerRelation(draft, project.ownerId);
   const delta = onTime ? OWNER_RELATION_ON_TIME : OWNER_RELATION_LATE;
   draft.ownerRelations[project.ownerId] = Math.min(100, Math.max(0, relation + delta));
@@ -364,11 +401,16 @@ export function runProduction(draft: GameState): void {
     for (const p of active) {
       if (!workable.includes(p)) setBlocked(draft, p, 'berth');
     }
-    const totalPlanned = workable.reduce((sum, p) => sum + plannedHoursPerDay(p), 0);
-    const available = productionHoursPerDay(draft);
-    for (const project of workable) {
-      workOn(draft, project, (available * plannedHoursPerDay(project)) / totalPlanned);
-      maybeOfferVariation(draft, project);
+    // Tiap lokasi membagi jam kerjanya sendiri ke proyek di lokasi itu.
+    for (const loc of draft.locations) {
+      const here = workable.filter((p) => p.locationId === loc);
+      if (here.length === 0) continue;
+      const totalPlanned = here.reduce((sum, p) => sum + plannedHoursPerDay(p), 0);
+      const available = productionHoursPerDay(draft, loc);
+      for (const project of here) {
+        workOn(draft, project, (available * plannedHoursPerDay(project)) / totalPlanned);
+        maybeOfferVariation(draft, project);
+      }
     }
   }
   const delivered = draft.projects.filter((p) => p.status === 'delivered');

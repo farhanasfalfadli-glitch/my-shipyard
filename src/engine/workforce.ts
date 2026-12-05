@@ -20,6 +20,7 @@ import { accidentFactor, departmentValue, moraleTarget } from './departments';
 import { addLog } from './log';
 import { changeReputation } from './reputation';
 import { chance, nextInt, pickWeighted } from './rng';
+import { researchBonus } from './researchEffects';
 import type { GameState } from './types';
 
 const roles: readonly string[] = PRODUCTION_ROLES;
@@ -45,7 +46,7 @@ export function workforceFactor(state: GameState): number {
 /** Moral bergerak ke target, skill naik lewat pelatihan HRD, mogok bila moral rendah. */
 export function updateWorkforce(draft: GameState): void {
   const target = moraleTarget(draft);
-  const training = departmentValue(draft, 'hrd');
+  const training = departmentValue(draft, 'hrd') * (1 + researchBonus(draft, 'training'));
   for (const g of draft.workforce) {
     if (g.morale < target) g.morale = Math.min(target, g.morale + MORALE_STEP_PER_DAY);
     else if (g.morale > target) g.morale = Math.max(target, g.morale - MORALE_STEP_PER_DAY);
@@ -107,6 +108,7 @@ export function rollAccident(draft: GameState): void {
   const facility = stopBerth(draft, days);
   if (facility === null) return;
   draft.lastAccidentDay = draft.day;
+  draft.stats.accidents += 1;
   changeReputation(draft, 'all', -ACCIDENT_REPUTATION_LOSS);
   addLog(draft, 'accident', { facility, days }, true);
 }

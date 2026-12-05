@@ -133,6 +133,12 @@ export const FACILITIES: Record<FacilityKind, FacilityData> = {
   clinic: utility(2, 2, 200_000, 80, { type: 'health', radius: 10 }),
   canteen: utility(3, 2, 150_000, 60, { type: 'food', radius: 10 }),
   park: utility(2, 2, 20_000, 5, { type: 'leisure', radius: 5 }, 'decoration'),
+  // Dekorasi (M5): menaikkan skor kesan; air mancur juga memberi rekreasi.
+  fence: utility(1, 1, 10_000, 0, { type: 'leisure', radius: 0 }, 'decoration'),
+  flagpole: utility(1, 1, 25_000, 0, { type: 'leisure', radius: 0 }, 'decoration'),
+  signboard: utility(2, 1, 80_000, 10, { type: 'leisure', radius: 0 }, 'decoration'),
+  anchorStatue: utility(2, 2, 250_000, 10, { type: 'leisure', radius: 3 }, 'decoration'),
+  fountain: utility(2, 2, 400_000, 30, { type: 'leisure', radius: 6 }, 'decoration'),
   // Gedung departemen (M4): bengkel = produksi, sisanya kantor.
   pipeShop: production(5, 4, 3_000_000, 45, 1_200, false),
   electricalShop: production(4, 4, 2_500_000, 45, 1_000, false),
@@ -191,7 +197,10 @@ export const BUILD_MENU: readonly {
     ],
   },
   { category: 'utility', kinds: ['substation', 'compressor', 'hsePost', 'clinic', 'canteen'] },
-  { category: 'decoration', kinds: ['park'] },
+  {
+    category: 'decoration',
+    kinds: ['park', 'fence', 'flagpole', 'signboard', 'anchorStatue', 'fountain'],
+  },
 ];
 
 /** Peringkat slipway/dock: kapal bisa dikerjakan di fasilitas dengan peringkat ≥ syaratnya. */
@@ -216,3 +225,19 @@ export const STARTING_FACILITIES: readonly {
   { kind: 'substation', x: 30, y: 17, rotated: false },
   { kind: 'compressor', x: 32, y: 17, rotated: false },
 ];
+
+/** Poin kesan dekorasi (brief §3.1: skor "kesan" saat pemilik kapal berkunjung). */
+export const IMPRESSION_POINTS: Partial<Record<FacilityKind, number>> = {
+  park: 3,
+  fence: 1,
+  flagpole: 2,
+  signboard: 6,
+  anchorStatue: 8,
+  fountain: 10,
+};
+/** Skor kesan dibatasi 0–100 per lokasi. */
+export const MAX_IMPRESSION = 100;
+/** Kesan 100 → skor penawaran ×(1 + 0,1). */
+export const IMPRESSION_BID_BONUS = 0.1;
+/** Kesan 100 → target moral +5. */
+export const IMPRESSION_MORALE_BONUS = 5;

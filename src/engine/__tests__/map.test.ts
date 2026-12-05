@@ -20,9 +20,9 @@ import { createNewGame } from '../newGame';
 import { productionHoursPerDay, startProject } from '../production';
 import { tick } from '../tick';
 import type { GameState } from '../types';
-import { run } from './helpers';
+import { atLevel, run } from './helpers';
 
-const fresh = () => createNewGame(1, 'Peta');
+const fresh = () => atLevel(createNewGame(1, 'Peta'), 20);
 const byKind = (s: GameState, kind: string) => s.facilities.find((f) => f.kind === kind);
 
 describe('peta awal', () => {

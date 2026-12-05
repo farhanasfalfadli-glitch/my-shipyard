@@ -1,6 +1,10 @@
+import { current, isDraft } from 'immer';
 import { FACILITIES } from '../data/facilities';
 import {
   COVERAGE_EFFICIENCY,
+  GATE_Y,
+  INITIAL_LAND_BLOCK_ROWS,
+  LAND_BLOCK_SIZE,
   MAP_HEIGHT,
   MAP_WIDTH,
   PRODUCTION_BONUS_CAP,
@@ -16,11 +20,60 @@ export interface Rect {
 }
 
 export function createYardMap(): YardMap {
-  const gate = { x: 0, y: Math.floor(MAP_HEIGHT / 2) };
+  const gate = { x: 0, y: GATE_Y };
   const landWidth = MAP_WIDTH - SEA_COLUMNS;
   const roads: number[] = [];
   for (let x = 0; x < landWidth; x++) roads.push(gate.y * MAP_WIDTH + x);
-  return { width: MAP_WIDTH, height: MAP_HEIGHT, landWidth, gate, roads };
+  const ownedBlocks: number[] = [];
+  for (let i = 0; i < INITIAL_LAND_BLOCK_ROWS * blockColumns(MAP_WIDTH); i++) ownedBlocks.push(i);
+  return { width: MAP_WIDTH, height: MAP_HEIGHT, landWidth, gate, roads, ownedBlocks };
+}
+
+// ---------------------------------------------------------------- lahan (blok 16×16)
+
+export function blockColumns(width: number): number {
+  return Math.ceil(width / LAND_BLOCK_SIZE);
+}
+
+export function blockCount(map: YardMap): number {
+  return blockColumns(map.width) * Math.ceil(map.height / LAND_BLOCK_SIZE);
+}
+
+export function blockOfTile(map: YardMap, x: number, y: number): number {
+  return (
+    Math.floor(y / LAND_BLOCK_SIZE) * blockColumns(map.width) + Math.floor(x / LAND_BLOCK_SIZE)
+  );
+}
+
+/** Persegi petak satu blok. */
+export function blockRect(map: YardMap, block: number): Rect {
+  const cols = blockColumns(map.width);
+  const x = (block % cols) * LAND_BLOCK_SIZE;
+  const y = Math.floor(block / cols) * LAND_BLOCK_SIZE;
+  return {
+    x,
+    y,
+    w: Math.min(LAND_BLOCK_SIZE, map.width - x),
+    h: Math.min(LAND_BLOCK_SIZE, map.height - y),
+  };
+}
+
+export function isOwnedTile(map: YardMap, x: number, y: number): boolean {
+  return inBounds(map, x, y) && map.ownedBlocks.includes(blockOfTile(map, x, y));
+}
+
+/** Blok yang bisa dibeli: belum dimiliki dan bersebelahan (sisi) dengan blok milik. */
+export function isBlockPurchasable(map: YardMap, block: number): boolean {
+  if (block < 0 || block >= blockCount(map) || map.ownedBlocks.includes(block)) return false;
+  const cols = blockColumns(map.width);
+  const bx = block % cols;
+  const neighbours = [
+    block - cols,
+    block + cols,
+    bx > 0 ? block - 1 : -1,
+    bx < cols - 1 ? block + 1 : -1,
+  ];
+  return neighbours.some((n) => n >= 0 && map.ownedBlocks.includes(n));
 }
 
 export function sizeOf(kind: FacilityKind, rotated: boolean): { w: number; h: number } {
@@ -42,6 +95,15 @@ export function inBounds(map: YardMap, x: number, y: number): boolean {
 
 export function isLand(map: YardMap, x: number, y: number): boolean {
   return inBounds(map, x, y) && x < map.landWidth;
+}
+
+function rectOwned(map: YardMap, rect: Rect): boolean {
+  for (let ty = rect.y; ty < rect.y + rect.h; ty++) {
+    for (let tx = rect.x; tx < rect.x + rect.w; tx++) {
+      if (!isOwnedTile(map, tx, ty)) return false;
+    }
+  }
+  return true;
 }
 
 /** Jarak Chebyshev antar dua persegi (0 = bersentuhan/tumpang tindih). */
@@ -89,15 +151,17 @@ const connectedCache = new WeakMap<readonly number[], Set<number>>();
 
 /** Petak jalan yang tersambung ke gerbang (BFS, di-memo per array jalan). */
 export function connectedRoads(map: YardMap): Set<number> {
-  const cached = connectedCache.get(map.roads);
+  // Draft Immer yang belum diubah dikembalikan `current` sebagai array dasar yang beku.
+  const roadList = isDraft(map.roads) ? current(map.roads) : map.roads;
+  const cached = connectedCache.get(roadList);
   if (cached) return cached;
-  const result = computeConnectedRoads(map);
-  if (Object.isFrozen(map.roads)) connectedCache.set(map.roads, result);
+  const result = computeConnectedRoads(map, roadList);
+  if (Object.isFrozen(roadList)) connectedCache.set(roadList, result);
   return result;
 }
 
-function computeConnectedRoads(map: YardMap): Set<number> {
-  const roads = new Set(map.roads);
+function computeConnectedRoads(map: YardMap, roadList: readonly number[]): Set<number> {
+  const roads = new Set(roadList);
   const start = tileIndex(map, map.gate.x, map.gate.y);
   const seen = new Set<number>();
   if (!roads.has(start)) return seen;
@@ -208,22 +272,24 @@ export function facilityEfficiency(state: GameState, facility: Facility): number
 /**
  * Pengali produksi galangan: rata-rata efisiensi slipway/dock aktif × (1 + bonus crane/bengkel, maks. 25%).
  */
-export function yardProductionMultiplier(state: GameState): number {
-  const berths = state.facilities.filter(
-    (f) => FACILITIES[f.kind].waterfront && isOperational(state, f),
-  );
+export function yardProductionMultiplier(
+  state: GameState,
+  locationId: LocationId | undefined = state.locations[0],
+): number {
+  const here = state.facilities.filter((f) => f.locationId === locationId);
+  const berths = here.filter((f) => FACILITIES[f.kind].waterfront && isOperational(state, f));
   const base =
     berths.length === 0
       ? 1
       : berths.reduce((sum, f) => sum + facilityEfficiency(state, f), 0) / berths.length;
-  const bonus = state.facilities.reduce(
+  const bonus = here.reduce(
     (sum, f) => sum + FACILITIES[f.kind].productionBonus * facilityEfficiency(state, f),
     0,
   );
   return base * (1 + Math.min(PRODUCTION_BONUS_CAP, bonus));
 }
 
-export type PlacementError = 'bounds' | 'water' | 'overlap' | 'shore' | 'road' | 'unique';
+export type PlacementError = 'bounds' | 'land' | 'water' | 'overlap' | 'shore' | 'road' | 'unique';
 
 /** Alasan gedung tidak bisa ditempatkan di posisi ini, atau `null` jika boleh. */
 export function placementError(
@@ -241,6 +307,7 @@ export function placementError(
   if (!inBounds(map, rect.x, rect.y) || !inBounds(map, rect.x + rect.w - 1, rect.y + rect.h - 1)) {
     return 'bounds';
   }
+  if (!rectOwned(map, rect)) return 'land';
   if (rect.x + rect.w > map.landWidth) return 'water';
   const others = facilitiesAt(state, locationId).filter((f) => f.id !== ignoreId);
   if (data.unique && others.some((f) => f.kind === kind)) return 'unique';
@@ -256,7 +323,7 @@ export function placementError(
   return null;
 }
 
-export type RoadError = 'bounds' | 'water' | 'occupied' | 'disconnected';
+export type RoadError = 'bounds' | 'land' | 'water' | 'occupied' | 'disconnected';
 
 /** Validasi rangkaian petak jalan berurutan (tiap petak harus menyambung ke jaringan). */
 export function roadError(
@@ -269,6 +336,7 @@ export function roadError(
   const all = new Set(map.roads);
   for (const { x, y } of tiles) {
     if (!inBounds(map, x, y)) return 'bounds';
+    if (!isOwnedTile(map, x, y)) return 'land';
     if (!isLand(map, x, y)) return 'water';
     const index = tileIndex(map, x, y);
     if (all.has(index) || facilityAtTile(state, locationId, x, y)) return 'occupied';

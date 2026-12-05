@@ -1,6 +1,10 @@
 import { produce } from 'immer';
 import { FACILITIES } from '../data/facilities';
 import {
+  INITIAL_LAND_BLOCK_ROWS,
+  LAND_BLOCK_BASE_COST_USD,
+  LAND_COST_GROWTH,
+  LAND_UNLOCK_LEVEL,
   MAX_FACILITY_LEVEL,
   ROAD_COST_USD,
   SELL_REFUND_FRACTION,
@@ -11,13 +15,21 @@ import { postTransaction } from './finance';
 import { newId } from './ids';
 import { addLog } from './log';
 import { headquartersLevel } from './departments';
-import { mapOf, placementError, roadError, tileIndex } from './map';
-import type { Facility, FacilityKind, GameState } from './types';
+import {
+  blockColumns,
+  isBlockPurchasable,
+  mapOf,
+  placementError,
+  roadError,
+  tileIndex,
+} from './map';
+import { isFacilityUnlocked } from './progression';
+import type { Facility, FacilityKind, GameState, LocationId, YardMap } from './types';
 
-function hq(state: GameState) {
-  const id = state.locations[0];
-  if (id === undefined) throw new Error('Game tidak punya lokasi');
-  return id;
+/** Lokasi tujuan aksi: lokasi yang diminta bila dimiliki, selain itu kantor pusat. */
+export function targetLocation(state: GameState, locationId?: LocationId): LocationId | null {
+  const id = locationId ?? state.locations[0];
+  return id !== undefined && state.locations.includes(id) ? id : null;
 }
 
 export function buildCost(kind: FacilityKind): number {
@@ -67,18 +79,29 @@ export function moveBlocker(state: GameState, f: Facility): FacilityActionBlocke
   return null;
 }
 
+export type BuildBlocker = 'locked' | 'cash';
+
+/** Gedung belum terbuka oleh level galangan, atau kas kurang. */
+export function buildBlocker(state: GameState, kind: FacilityKind): BuildBlocker | null {
+  if (!isFacilityUnlocked(state, kind)) return 'locked';
+  if (buildCost(kind) > state.company.cash) return 'cash';
+  return null;
+}
+
 export function build(
   state: GameState,
   kind: FacilityKind,
   x: number,
   y: number,
   rotated: boolean,
+  locationId?: LocationId,
 ): GameState {
-  const location = hq(state);
+  const location = targetLocation(state, locationId);
+  if (location === null || buildBlocker(state, kind) !== null) return state;
   const cost = buildCost(kind);
   if (placementError(state, location, kind, x, y, rotated) !== null) return state;
-  if (cost > state.company.cash) return state;
   return produce(state, (draft) => {
+    draft.stats.facilitiesBuilt += 1;
     draft.facilities.push({
       id: newId(draft, 'f'),
       kind,
@@ -95,8 +118,13 @@ export function build(
   });
 }
 
-export function buildRoad(state: GameState, tiles: readonly { x: number; y: number }[]): GameState {
-  const location = hq(state);
+export function buildRoad(
+  state: GameState,
+  tiles: readonly { x: number; y: number }[],
+  locationId?: LocationId,
+): GameState {
+  const location = targetLocation(state, locationId);
+  if (location === null) return state;
   const cost = ROAD_COST_USD * tiles.length;
   if (tiles.length === 0 || cost > state.company.cash) return state;
   if (roadError(state, location, tiles) !== null) return state;
@@ -108,8 +136,14 @@ export function buildRoad(state: GameState, tiles: readonly { x: number; y: numb
   });
 }
 
-export function removeRoad(state: GameState, x: number, y: number): GameState {
-  const location = hq(state);
+export function removeRoad(
+  state: GameState,
+  x: number,
+  y: number,
+  locationId?: LocationId,
+): GameState {
+  const location = targetLocation(state, locationId);
+  if (location === null) return state;
   const map = mapOf(state, location);
   const index = tileIndex(map, x, y);
   if (!map.roads.includes(index)) return state;
@@ -174,4 +208,39 @@ export function advanceConstruction(draft: GameState): void {
       addLog(draft, 'constructionDone', { facility: f.kind, level: f.level });
     }
   }
+}
+
+// ---------------------------------------------------------------- lahan
+
+/** Harga blok berikutnya: naik ×1,5 tiap blok yang sudah dibeli di lokasi ini. */
+export function landCost(map: YardMap): number {
+  const bought = map.ownedBlocks.length - INITIAL_LAND_BLOCK_ROWS * blockColumns(map.width);
+  return Math.round(LAND_BLOCK_BASE_COST_USD * LAND_COST_GROWTH ** Math.max(0, bought));
+}
+
+export type LandBlocker = 'level' | 'notAdjacent' | 'cash';
+
+export function landBlocker(
+  state: GameState,
+  locationId: LocationId,
+  block: number,
+): LandBlocker | null {
+  const map = mapOf(state, locationId);
+  if (state.progression.level < LAND_UNLOCK_LEVEL) return 'level';
+  if (!isBlockPurchasable(map, block)) return 'notAdjacent';
+  if (landCost(map) > state.company.cash) return 'cash';
+  return null;
+}
+
+export function buyLand(state: GameState, block: number, locationId?: LocationId): GameState {
+  const location = targetLocation(state, locationId);
+  if (location === null || landBlocker(state, location, block) !== null) return state;
+  return produce(state, (draft) => {
+    const map = mapOf(draft, location);
+    const cost = landCost(map);
+    map.ownedBlocks.push(block);
+    map.ownedBlocks.sort((a, b) => a - b);
+    postTransaction(draft, 'construction', -cost);
+    addLog(draft, 'landBought', { costUsd: cost });
+  });
 }

@@ -111,3 +111,56 @@ export {
 } from './save';
 export { STATE_VERSION } from './constants';
 export { botActions } from './bot';
+export {
+  addXp,
+  deliveryXp,
+  facilityUnlockLevel,
+  isFacilityUnlocked,
+  levelForXp,
+  unlocksAtLevel,
+  xpForLevel,
+} from './progression';
+export {
+  buildBlocker,
+  buyLand,
+  landBlocker,
+  landCost,
+  targetLocation,
+  type BuildBlocker,
+  type LandBlocker,
+} from './construction';
+export {
+  blockColumns,
+  blockCount,
+  blockOfTile,
+  blockRect,
+  isBlockPurchasable,
+  isOwnedTile,
+} from './map';
+export {
+  isShipResearched,
+  researchBlocker,
+  researchSpeed,
+  shipResearchRequirement,
+  type ResearchBlocker,
+} from './research';
+export { researchBonus, researchById } from './researchEffects';
+export {
+  hasPresenceIn,
+  locationBlocker,
+  taxRate,
+  weatherFactor,
+  type LocationBlocker,
+} from './locations';
+export {
+  conditionMet,
+  conditionProgress,
+  currentCareerGoal,
+  missionProgress,
+  safeDays,
+  totalWorkers,
+  valuation,
+} from './goals';
+export { impressionScore } from './departments';
+export { projectLocation } from './production';
+export { taxableIncome } from './finance';

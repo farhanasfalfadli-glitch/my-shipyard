@@ -10,11 +10,15 @@ import {
 import {
   build,
   buildRoad,
+  buyLand,
   moveFacility,
   removeRoad,
   sellFacility,
+  targetLocation,
   upgradeFacility,
 } from './construction';
+import { openLocation } from './locations';
+import { startResearch } from './research';
 import { dailyWageOf, postTransaction } from './finance';
 import { isValidOrderQuantity, orderCost, placeOrder } from './materials';
 import { bidBlocker, isBidWithinLimits } from './tender';
@@ -23,7 +27,7 @@ import { sanitizeCompanyName } from './newGame';
 import { answerEvent } from './events';
 import { fireHead, hireHead } from './heads';
 import { buyHedge, repayLoan, takeLoan } from './loans';
-import type { Focus, GameState, PlayerAction, Role } from './types';
+import type { Focus, GameState, LocationId, PlayerAction, Role } from './types';
 
 const FOCUSES: readonly Focus[] = ['balanced', 'cost', 'quality', 'speed'];
 
@@ -31,15 +35,8 @@ function isValidCount(count: number): boolean {
   return Number.isInteger(count) && count > 0 && count <= MAX_WORKERS_PER_ACTION;
 }
 
-function headquarters(state: GameState) {
-  const hq = state.locations[0];
-  if (hq === undefined) throw new Error('Game tidak punya lokasi');
-  return hq;
-}
-
-function findGroup(state: GameState, role: Role) {
-  const hq = headquarters(state);
-  return state.workforce.find((g) => g.locationId === hq && g.role === role);
+function findGroup(state: GameState, role: Role, locationId: LocationId) {
+  return state.workforce.find((g) => g.locationId === locationId && g.role === role);
 }
 
 /**
@@ -51,14 +48,16 @@ export function applyAction(state: GameState, action: PlayerAction): GameState {
   if (state.gameOver) return state;
   switch (action.type) {
     case 'hire': {
-      if (!isValidCount(action.count)) return state;
+      const location = targetLocation(state, action.locationId);
+      if (!isValidCount(action.count) || location === null) return state;
       return produce(state, (draft) => {
-        const existing = findGroup(draft, action.role);
+        draft.stats.workersHired += action.count;
+        const existing = findGroup(draft, action.role, location);
         if (existing) {
           existing.count += action.count;
         } else {
           draft.workforce.push({
-            locationId: headquarters(draft),
+            locationId: location,
             role: action.role,
             count: action.count,
             skill: ROLES[action.role].defaultSkill,
@@ -71,11 +70,13 @@ export function applyAction(state: GameState, action: PlayerAction): GameState {
       });
     }
     case 'fire': {
-      const group = findGroup(state, action.role);
+      const location = targetLocation(state, action.locationId);
+      if (location === null) return state;
+      const group = findGroup(state, action.role, location);
       if (!isValidCount(action.count) || !group || group.count === 0) return state;
       const count = Math.min(action.count, group.count);
       return produce(state, (draft) => {
-        const g = findGroup(draft, action.role);
+        const g = findGroup(draft, action.role, location);
         if (!g) return;
         const severance = dailyWageOf({ ...g, count }) * SEVERANCE_DAYS;
         g.count -= count;
@@ -134,11 +135,24 @@ export function applyAction(state: GameState, action: PlayerAction): GameState {
       });
     }
     case 'build':
-      return build(state, action.kind, action.x, action.y, action.rotated);
+      return build(state, action.kind, action.x, action.y, action.rotated, action.locationId);
     case 'buildRoad':
-      return buildRoad(state, action.tiles);
+      return buildRoad(state, action.tiles, action.locationId);
     case 'removeRoad':
-      return removeRoad(state, action.x, action.y);
+      return removeRoad(state, action.x, action.y, action.locationId);
+    case 'buyLand':
+      return buyLand(state, action.block, action.locationId);
+    case 'startResearch':
+      return startResearch(state, action.researchId);
+    case 'openLocation':
+      return openLocation(state, action.locationId);
+    case 'setTutorial': {
+      const step = Math.trunc(action.step);
+      if (!Number.isFinite(step) || step < -1 || step === state.tutorialStep) return state;
+      return produce(state, (draft) => {
+        draft.tutorialStep = step;
+      });
+    }
     case 'moveFacility':
       return moveFacility(state, action.facilityId, action.x, action.y, action.rotated);
     case 'sellFacility':

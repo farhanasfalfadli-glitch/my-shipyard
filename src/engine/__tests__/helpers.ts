@@ -63,3 +63,10 @@ export function noEvents(state: GameState): GameState {
     for (const e of EVENTS) d.eventCooldowns[e.id] = Number.MAX_SAFE_INTEGER;
   });
 }
+
+/** Naikkan level galangan agar semua fasilitas/kapal yang dikunci level terbuka. */
+export function atLevel(state: GameState, level: number): GameState {
+  return produce(state, (d) => {
+    d.progression.level = level;
+  });
+}

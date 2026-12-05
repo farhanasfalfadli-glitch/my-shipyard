@@ -54,6 +54,8 @@ export interface EventData {
   weight: number;
   /** Bobot dikali nilai departemen maintenance (kerusakan alat). */
   maintenanceRisk?: boolean;
+  /** Bobot dikali risiko cuaca lokasi galangan. */
+  weather?: boolean;
   condition: EventCondition;
   cooldownDays: number;
   /** 2–3 pilihan; pilihan terakhir dipakai otomatis bila tidak dijawab. */
@@ -70,6 +72,7 @@ export const EVENTS: readonly EventData[] = [
   {
     id: 'stormSeason',
     weight: 3,
+    weather: true,
     condition: { activeProject: true },
     cooldownDays: 180,
     options: [
@@ -264,6 +267,7 @@ export const EVENTS: readonly EventData[] = [
   {
     id: 'heatwave',
     weight: 2,
+    weather: true,
     condition: { activeProject: true },
     cooldownDays: 180,
     options: [

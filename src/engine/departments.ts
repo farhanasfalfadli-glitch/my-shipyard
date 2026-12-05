@@ -6,7 +6,12 @@ import {
   LOGISTICS_PENALTY_PER_TILE,
   STAGE_DEPARTMENTS,
 } from '../data/departments';
-import { BERTH_RANK } from '../data/facilities';
+import {
+  BERTH_RANK,
+  IMPRESSION_MORALE_BONUS,
+  IMPRESSION_POINTS,
+  MAX_IMPRESSION,
+} from '../data/facilities';
 import { TRAITS, type TraitEffect } from '../data/heads';
 import {
   BASE_MORALE_TARGET,
@@ -17,7 +22,15 @@ import {
 } from '../data/workforce';
 import { cashStatus } from './finance';
 import { footprint, isConnected, isOperational, rectDistance } from './map';
-import type { DepartmentId, Facility, GameState, StageId, TimedModifierKey } from './types';
+import { researchBonus, researchStageBonus } from './researchEffects';
+import type {
+  DepartmentId,
+  Facility,
+  GameState,
+  LocationId,
+  StageId,
+  TimedModifierKey,
+} from './types';
 
 /** Level efektif gedung: gedung yang sedang di-upgrade bekerja di level lamanya; harus tersambung jalan. */
 export function effectiveLevel(state: GameState, f: Facility): number {
@@ -55,6 +68,24 @@ function focusEffect(state: GameState, key: keyof (typeof FOCUS_EFFECTS)['balanc
   return FOCUS_EFFECTS[state.policy.focus][key] * departmentValue(state, 'ceo');
 }
 
+/** Skor kesan 0–100 dari dekorasi beroperasi (lokasi terbaik). */
+export function impressionScore(state: GameState): number {
+  const decorations = state.facilities.filter((f) => (IMPRESSION_POINTS[f.kind] ?? 0) > 0);
+  let best = 0;
+  for (const loc of state.locations) {
+    let sum = 0;
+    for (const f of decorations) {
+      if (f.locationId === loc && isOperational(state, f)) sum += IMPRESSION_POINTS[f.kind] ?? 0;
+    }
+    best = Math.max(best, sum);
+  }
+  return Math.min(MAX_IMPRESSION, best);
+}
+
+export function impressionMoraleBonus(state: GameState): number {
+  return (impressionScore(state) / MAX_IMPRESSION) * IMPRESSION_MORALE_BONUS;
+}
+
 /** Hasil kali pengali sementara dari event untuk satu kunci. */
 export function timedFactor(state: GameState, key: TimedModifierKey): number {
   return state.modifiers.reduce((f, m) => (m.key === key ? f * m.factor : f), 1);
@@ -64,8 +95,13 @@ export function timedFactor(state: GameState, key: TimedModifierKey): number {
  * Logistik (brief §3.2 Warehouse & Logistics): jarak gudang → bengkel potong-las → dock terdekat.
  * Kelebihan jarak di atas jangkauan departemen logistik memperlambat produksi.
  */
-export function logisticsFactor(state: GameState): number {
-  const ops = state.facilities.filter((f) => isOperational(state, f));
+export function logisticsFactor(
+  state: GameState,
+  locationId: LocationId | undefined = state.locations[0],
+): number {
+  const ops = state.facilities.filter(
+    (f) => f.locationId === locationId && isOperational(state, f),
+  );
   const warehouses = ops.filter((f) => f.kind === 'warehouse');
   if (warehouses.length === 0) return LOGISTICS_NO_WAREHOUSE_FACTOR;
   const berths = ops.filter((f) => (BERTH_RANK[f.kind] ?? 0) > 0);
@@ -88,13 +124,19 @@ export function logisticsFactor(state: GameState): number {
 }
 
 /** Pengali kecepatan produksi umum (sebelum faktor tahap). */
-export function productionFactor(state: GameState): number {
+export function productionFactor(
+  state: GameState,
+  locationId: LocationId | undefined = state.locations[0],
+): number {
   return (
     departmentValue(state, 'ppc') *
     departmentValue(state, 'it') *
-    (1 + traitSum(state, 'production') + focusEffect(state, 'production')) *
+    (1 +
+      traitSum(state, 'production') +
+      focusEffect(state, 'production') +
+      researchBonus(state, 'production')) *
     timedFactor(state, 'production') *
-    logisticsFactor(state)
+    logisticsFactor(state, locationId)
   );
 }
 
@@ -102,13 +144,13 @@ export function productionFactor(state: GameState): number {
 export function stageFactor(state: GameState, stage: StageId, newbuild: boolean): number {
   let f = newbuild ? departmentValue(state, 'engineering') : 1;
   for (const id of STAGE_DEPARTMENTS[stage]) f *= departmentValue(state, id);
-  return f;
+  return f * (1 + researchStageBonus(state, stage));
 }
 
 export function materialPriceFactor(state: GameState): number {
   return (
     departmentValue(state, 'procurement') *
-    (1 + traitSum(state, 'materialPrice')) *
+    (1 + traitSum(state, 'materialPrice') + researchBonus(state, 'materialPrice')) *
     timedFactor(state, 'materialPrice')
   );
 }
@@ -119,18 +161,25 @@ export function leadTimeFactor(state: GameState): number {
 }
 
 export function materialUseFactor(state: GameState): number {
-  return departmentValue(state, 'estimating');
+  return departmentValue(state, 'estimating') * (1 + researchBonus(state, 'materialUse'));
 }
 
 export function defectChance(state: GameState): number {
-  const f = 1 + traitSum(state, 'defect') + focusEffect(state, 'defect');
+  const f =
+    1 + traitSum(state, 'defect') + focusEffect(state, 'defect') + researchBonus(state, 'defect');
   return Math.min(1, Math.max(0, departmentValue(state, 'qaqc') * f));
 }
 
 export function accidentFactor(state: GameState): number {
   return (
     departmentValue(state, 'hse') *
-    Math.max(0, 1 + traitSum(state, 'accident') + focusEffect(state, 'accident')) *
+    Math.max(
+      0,
+      1 +
+        traitSum(state, 'accident') +
+        focusEffect(state, 'accident') +
+        researchBonus(state, 'accident'),
+    ) *
     timedFactor(state, 'accident') *
     (state.policy.overtime ? OVERTIME_ACCIDENT : 1)
   );
@@ -139,20 +188,25 @@ export function accidentFactor(state: GameState): number {
 export function tenderCountFactor(state: GameState): number {
   return (
     departmentValue(state, 'marketing') *
-    (1 + traitSum(state, 'tenderCount')) *
+    (1 + traitSum(state, 'tenderCount') + researchBonus(state, 'tenderCount')) *
     timedFactor(state, 'tenderCount')
   );
 }
 
 export function wageFactor(state: GameState): number {
-  return (1 + focusEffect(state, 'wages')) * (state.policy.overtime ? OVERTIME_WAGE : 1);
+  return (
+    (1 + focusEffect(state, 'wages') + researchBonus(state, 'wages')) *
+    (state.policy.overtime ? OVERTIME_WAGE : 1)
+  );
 }
 
 export function moraleTarget(state: GameState): number {
   const target =
     BASE_MORALE_TARGET +
     departmentValue(state, 'generalAffairs') +
-    traitSum(state, 'morale') -
+    traitSum(state, 'morale') +
+    researchBonus(state, 'morale') +
+    impressionMoraleBonus(state) -
     (state.policy.overtime ? OVERTIME_MORALE_PENALTY : 0) -
     (cashStatus(state) === 'danger' ? CASH_DANGER_MORALE_PENALTY : 0);
   return Math.min(100, Math.max(0, Math.round(target)));

@@ -2,7 +2,15 @@ import { produce } from 'immer';
 import { dayToDate, monthIndex } from './calendar';
 import { advanceConstruction } from './construction';
 import { rollEvents, tickModifiers } from './events';
-import { applyDailyCosts, checkBankruptcy, checkCashWarning, monthNet } from './finance';
+import {
+  applyDailyCosts,
+  checkBankruptcy,
+  checkCashWarning,
+  monthNet,
+  payMonthlyTax,
+} from './finance';
+import { checkAchievements, checkCareer, updateMissions } from './goals';
+import { advanceResearch } from './research';
 import { refreshHeadCandidates } from './heads';
 import { expireHedges } from './loans';
 import { addLog } from './log';
@@ -37,9 +45,14 @@ export function tick(state: GameState): GameState {
     updateSteelPrice(draft);
     tickModifiers(draft);
     rollEvents(draft);
+    advanceResearch(draft);
+    updateMissions(draft);
+    checkAchievements(draft);
+    checkCareer(draft);
     checkCashWarning(draft);
-    checkBankruptcy(draft);
+    if (draft.mode === 'career') checkBankruptcy(draft);
     if (dayToDate(draft.day).dayOfMonth === 1) {
+      payMonthlyTax(draft);
       monthlySafetyBonus(draft);
       refreshHeadCandidates(draft);
       const closedMonth = monthIndex(draft.day) - 1;

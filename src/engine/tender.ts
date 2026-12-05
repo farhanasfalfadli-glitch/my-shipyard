@@ -13,7 +13,6 @@ import {
   DURATION_SENSITIVITY,
   DURATION_SLACK_MAX,
   INITIAL_TENDERS,
-  MIN_REPUTATION_BY_LEVEL,
   OWNER_RELATION_START,
   PENALTY_PER_DAY_FRACTION,
   PRICE_SENSITIVITY,
@@ -27,7 +26,12 @@ import {
   TENDERS_PER_WEEK_MIN,
   LOYAL_TENDER_PRICE_BONUS,
 } from '../data/tenders';
-import { tenderCountFactor, timedFactor } from './departments';
+import { IMPRESSION_BID_BONUS, MAX_IMPRESSION } from '../data/facilities';
+import { REGIONAL_PRESENCE_BID_BONUS, REGIONAL_PRESENCE_TENDER_WEIGHT } from '../data/locations';
+import { impressionScore, tenderCountFactor, timedFactor } from './departments';
+import { hasPresenceIn } from './locations';
+import { isShipResearched } from './research';
+import { researchBonus } from './researchEffects';
 import { ownedCapableBerths } from './facilities';
 import { newId } from './ids';
 import { addLog } from './log';
@@ -68,7 +72,11 @@ function createTender(
   // Event pasar (krisis kargo, regulasi emisi) menggeser harga acuan.
   referencePriceUsd = Math.max(
     1,
-    Math.round(referencePriceUsd * timedFactor(draft, 'tenderPrice')),
+    Math.round(
+      referencePriceUsd *
+        timedFactor(draft, 'tenderPrice') *
+        (1 + researchBonus(draft, 'tenderPrice')),
+    ),
   );
   const competitorCount = nextInt(rng, COMPETITORS_PER_TENDER_MIN, COMPETITORS_PER_TENDER_MAX);
   const competitorBids = sample(rng, COMPETITORS, competitorCount).map((c) => ({
@@ -86,7 +94,7 @@ function createTender(
     penaltyPerDayUsd: Math.max(1, Math.round(referencePriceUsd * PENALTY_PER_DAY_FRACTION)),
     postedDay: draft.day,
     expiresDay: draft.day + TENDER_VALID_DAYS,
-    minReputation: MIN_REPUTATION_BY_LEVEL[ship.unlockLevel] ?? 0,
+    minReputation: ship.minReputation,
     competitorBids,
     bid: null,
   };
@@ -99,7 +107,15 @@ function generateRandomTender(draft: GameState): Tender {
   const shipType = pickWeighted(rng, pool, (s) => 1 / SHIPS[s].unlockLevel);
   const kind: ContractKind = chance(rng, REPAIR_TENDER_SHARE) ? 'repair' : 'newbuild';
   // Pemilik dengan hubungan baik lebih sering membuka tender ulang.
-  const owner = pickWeighted(rng, OWNERS, (o) => 0.5 + ownerRelation(draft, o.id) / 100);
+  // Galangan di wilayah pemilik membuka akses pasar regional (brief §3.8).
+  const owner = pickWeighted(
+    rng,
+    OWNERS,
+    (o) =>
+      0.5 +
+      ownerRelation(draft, o.id) / 100 +
+      (hasPresenceIn(draft, o.region) ? REGIONAL_PRESENCE_TENDER_WEIGHT : 0),
+  );
   return createTender(draft, kind, shipType, owner.id);
 }
 
@@ -135,10 +151,14 @@ export function createLoyalTender(draft: GameState): void {
 
 // ---------------------------------------------------------------- penawaran
 
-export type BidBlocker = 'reputation' | 'facility' | 'closed';
+export type BidBlocker = 'reputation' | 'facility' | 'research' | 'closed';
 
 /** Syarat minimum tender (fasilitas & reputasi). */
-function requirementBlocker(state: GameState, tender: Tender): 'reputation' | 'facility' | null {
+function requirementBlocker(
+  state: GameState,
+  tender: Tender,
+): 'reputation' | 'facility' | 'research' | null {
+  if (!isShipResearched(state, tender.shipType)) return 'research';
   if (ownedCapableBerths(state, tender.shipType).length === 0) return 'facility';
   if (state.company.reputation[tenderRegion(tender)] < tender.minReputation) return 'reputation';
   return null;
@@ -197,7 +217,9 @@ export function winChance(state: GameState, tender: Tender, bid: Bid): number {
     priceScore(bid.priceUsd / tender.referencePriceUsd) *
     Math.exp(-DURATION_SENSITIVITY * (bid.durationDays / tender.durationDays - 1)) *
     reputationScore(state.company.reputation[tenderRegion(tender)]) *
-    (1 + (RELATION_WEIGHT * (ownerRelation(state, tender.ownerId) - OWNER_RELATION_START)) / 100);
+    (1 + (RELATION_WEIGHT * (ownerRelation(state, tender.ownerId) - OWNER_RELATION_START)) / 100) *
+    (hasPresenceIn(state, tenderRegion(tender)) ? 1 + REGIONAL_PRESENCE_BID_BONUS : 1) *
+    (1 + (impressionScore(state) / MAX_IMPRESSION) * IMPRESSION_BID_BONUS);
   const others = competitorScores(tender).reduce((sum, c) => sum + c.score, 0);
   return player / (player + others);
 }
@@ -216,6 +238,7 @@ export function resolveExpiredTenders(draft: GameState): void {
       requirementBlocker(draft, tender) === null &&
       nextFloat(draft.rng) < winChance(draft, tender, bid);
     if (won) {
+      draft.stats.tendersWon += 1;
       startProject(draft, tender, bid);
       addLog(
         draft,

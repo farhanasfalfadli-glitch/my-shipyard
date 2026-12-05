@@ -1,3 +1,4 @@
+import { INITIAL_LAND_BLOCK_ROWS, LAND_BLOCK_SIZE, MAP_HEIGHT } from '../data/map';
 import { STATE_VERSION } from './constants';
 import type { GameState } from './types';
 
@@ -44,6 +45,7 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 /** Langkah migrasi: kunci = versi asal, hasil = objek versi berikutnya. */
 const MIGRATIONS: Record<number, (s: Json) => Json> = {
   // v1 (M1–M3) → v2 (M4): departemen, kepala, pinjaman, hedging, event, moral, kecelakaan, bangkrut.
+  2: migrateV2,
   1: (s) => ({
     ...s,
     version: 2,
@@ -67,6 +69,61 @@ const MIGRATIONS: Record<number, (s: Json) => Json> = {
     gameOver: null,
   }),
 };
+
+const asArray = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/** v2 (M4) → v3 (M5): level/misi/pencapaian/karier, proyek per lokasi, lahan per blok. */
+function migrateV2(s: Json): Json {
+  const hq = asArray(s.locations)[0];
+  const projects = asArray(s.projects);
+  const delivered = projects.filter((p) => isObject(p) && p.status === 'delivered') as Json[];
+  const shipsDelivered: Record<string, number> = {};
+  for (const p of delivered) {
+    if (p.kind === 'newbuild' && typeof p.shipType === 'string')
+      shipsDelivered[p.shipType] = (shipsDelivered[p.shipType] ?? 0) + 1;
+  }
+  const maps: Json = {};
+  if (isObject(s.maps)) {
+    for (const [id, m] of Object.entries(s.maps)) {
+      if (!isObject(m) || !isNum(m.width)) continue;
+      const cols = Math.ceil(m.width / LAND_BLOCK_SIZE);
+      maps[id] = {
+        ...m,
+        height: MAP_HEIGHT,
+        ownedBlocks: Array.from({ length: INITIAL_LAND_BLOCK_ROWS * cols }, (_, i) => i),
+      };
+    }
+  }
+  return {
+    ...s,
+    version: 3,
+    maps,
+    projects: projects.map((p) => (isObject(p) ? { locationId: hq, ...p } : p)),
+    mode: 'career',
+    stats: {
+      newbuildsDelivered: delivered.filter((p) => p.kind === 'newbuild').length,
+      repairsDelivered: delivered.filter((p) => p.kind === 'repair').length,
+      onTimeDeliveries: delivered.filter(
+        (p) => isNum(p.deliveredDay) && isNum(p.deadlineDay) && p.deliveredDay <= p.deadlineDay,
+      ).length,
+      tendersWon: projects.length,
+      workersHired: 0,
+      facilitiesBuilt: 0,
+      accidents: 0,
+      revenueUsd: projects.reduce<number>(
+        (sum, p) => sum + (isObject(p) && isNum(p.paidUsd) ? p.paidUsd : 0),
+        0,
+      ),
+      shipsDelivered,
+    },
+    missions: [],
+    achievements: [],
+    careerDone: [],
+    victoryDay: null,
+    // Game lama tidak perlu tutorial.
+    tutorialStep: -1,
+  };
+}
 
 /** Naikkan objek state versi lama ke versi sekarang. Melempar 'version' bila tidak dikenal. */
 export function migrate(raw: Json): Json {
@@ -97,6 +154,9 @@ const ARRAY_FIELDS = [
   'loans',
   'hedges',
   'modifiers',
+  'missions',
+  'achievements',
+  'careerDone',
 ] as const;
 const OBJECT_FIELDS = [
   'rng',
@@ -111,6 +171,7 @@ const OBJECT_FIELDS = [
   'policy',
   'heads',
   'eventCooldowns',
+  'stats',
 ] as const;
 const NUMBER_FIELDS = [
   'version',
@@ -119,6 +180,7 @@ const NUMBER_FIELDS = [
   'nextId',
   'strikeDaysLeft',
   'negativeCashDays',
+  'tutorialStep',
 ] as const;
 
 /** Pemeriksaan bentuk: cukup untuk menolak file rusak/asing tanpa membuat game crash. */

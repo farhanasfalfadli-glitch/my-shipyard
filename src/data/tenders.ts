@@ -6,12 +6,10 @@ export const INITIAL_TENDERS = 3;
 /** Porsi tender yang berupa repair. */
 export const REPAIR_TENDER_SHARE = 0.4;
 /** Tender untuk kapal hingga (level galangan + N) ikut muncul, walau belum bisa dikerjakan. */
-export const TENDER_LEVEL_LOOKAHEAD = 1;
+export const TENDER_LEVEL_LOOKAHEAD = 2;
 export const REFERENCE_PRICE_JITTER = 0.1;
 export const DURATION_SLACK_MAX = 0.2;
 export const PENALTY_PER_DAY_FRACTION = 0.001;
-/** Reputasi minimum di wilayah pemilik, per level buka kapal (indeks = unlockLevel). */
-export const MIN_REPUTATION_BY_LEVEL: readonly number[] = [0, 0, 15, 30, 45, 60];
 
 /** Pesaing per tender dan sebaran harga tawaran mereka. */
 export const COMPETITORS_PER_TENDER_MIN = 1;

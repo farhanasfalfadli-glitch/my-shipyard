@@ -15,6 +15,7 @@ import { addLog } from './log';
 import { changeReputation } from './reputation';
 import { chance, pickWeighted } from './rng';
 import { createLoyalTender } from './tender';
+import { weatherFactor } from './locations';
 import type { GameState } from './types';
 import { averageMorale, startStrike, stopBerth } from './workforce';
 
@@ -41,7 +42,11 @@ export function isEventEligible(state: GameState, event: EventData): boolean {
 }
 
 function eventWeight(state: GameState, event: EventData): number {
-  return event.weight * (event.maintenanceRisk ? departmentValue(state, 'maintenance') : 1);
+  return (
+    event.weight *
+    (event.maintenanceRisk ? departmentValue(state, 'maintenance') : 1) *
+    (event.weather ? weatherFactor(state) : 1)
+  );
 }
 
 function applyEffect(draft: GameState, effect: EventEffect, source: string): void {

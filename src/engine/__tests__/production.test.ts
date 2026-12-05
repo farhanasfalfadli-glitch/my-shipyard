@@ -22,7 +22,7 @@ import {
 } from '../production';
 import { tick } from '../tick';
 import type { GameState, RepairType, Tender } from '../types';
-import { firstTugboatTender, richGame, run, runUntil } from './helpers';
+import { firstTugboatTender, noEvents, richGame, run, runUntil } from './helpers';
 
 function withContract(
   state: GameState,
@@ -146,7 +146,7 @@ describe('produksi New Building', () => {
   });
 
   it('tepat waktu menaikkan hubungan pemilik', () => {
-    const s0 = richGame();
+    const s0 = noEvents(richGame());
     const t = firstTugboatTender(s0);
     const s = runUntil(withContract(s0, t), (x) => x.projects[0]?.status === 'delivered');
     expect(s.ownerRelations[t.ownerId]).toBeGreaterThan(OWNER_RELATION_START);

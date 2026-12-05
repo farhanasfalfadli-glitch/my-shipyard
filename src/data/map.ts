@@ -1,6 +1,16 @@
 /** Peta galangan per lokasi (brief §3.1). */
 export const MAP_WIDTH = 48;
-export const MAP_HEIGHT = 32;
+/** Tinggi penuh peta; awalnya hanya 32 baris pertama yang dimiliki (2 baris blok). */
+export const MAP_HEIGHT = 64;
+/** Lahan dibeli per blok 16×16 petak (brief §3.1). */
+export const LAND_BLOCK_SIZE = 16;
+export const INITIAL_LAND_BLOCK_ROWS = 2;
+/** Gerbang & jalan utama. */
+export const GATE_Y = 16;
+export const LAND_UNLOCK_LEVEL = 3;
+export const LAND_BLOCK_BASE_COST_USD = 2_000_000;
+/** Tiap blok berikutnya lebih mahal ×1,5. */
+export const LAND_COST_GROWTH = 1.5;
 /** Kolom laut di sisi kanan peta. */
 export const SEA_COLUMNS = 4;
 export const ROAD_COST_USD = 1_000;

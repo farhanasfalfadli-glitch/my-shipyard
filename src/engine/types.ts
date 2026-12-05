@@ -46,7 +46,13 @@ export type FacilityKind =
   | 'financeOffice'
   | 'legalOffice'
   | 'serverRoom'
-  | 'rndCenter';
+  | 'rndCenter'
+  // Dekorasi (M5).
+  | 'fence'
+  | 'flagpole'
+  | 'signboard'
+  | 'anchorStatue'
+  | 'fountain';
 
 /** 22 departemen galangan (brief §3.2). */
 export type DepartmentId =
@@ -154,6 +160,8 @@ export interface YardMap {
   gate: { x: number; y: number };
   /** Indeks petak jalan (y × width + x), terurut naik. */
   roads: number[];
+  /** Blok lahan 16×16 yang sudah dimiliki (indeks = by × kolomBlok + bx), terurut naik. */
+  ownedBlocks: number[];
 }
 
 export interface WorkGroup {
@@ -180,7 +188,11 @@ export type LedgerCategory =
   | 'sale'
   | 'interest'
   | 'loan'
-  | 'event';
+  | 'event'
+  | 'research'
+  | 'tax'
+  | 'expansion'
+  | 'reward';
 
 /** Satu baris ledger = total satu kategori dalam satu bulan game (USD bilangan bulat, biaya bernilai negatif). */
 export interface LedgerEntry {
@@ -223,7 +235,18 @@ export type LogKind =
   | 'headHired'
   | 'headLeft'
   | 'cashNegative'
-  | 'bankrupt';
+  | 'bankrupt'
+  | 'levelUp'
+  | 'landBought'
+  | 'missionCompleted'
+  | 'missionFailed'
+  | 'achievement'
+  | 'researchStarted'
+  | 'researchDone'
+  | 'locationOpened'
+  | 'taxPaid'
+  | 'careerGoal'
+  | 'careerWon';
 
 export type ShipType =
   | 'tugboat'
@@ -278,6 +301,8 @@ export interface Variation {
 export interface Project {
   id: string;
   kind: ContractKind;
+  /** Lokasi galangan yang mengerjakan proyek ini. */
+  locationId: LocationId;
   ownerId: string;
   shipType: ShipType;
   repairType: RepairType | null;
@@ -318,6 +343,46 @@ export interface GameEvent {
   /** Parameter berakhiran `Usd` adalah uang. */
   params: Record<string, string | number>;
 }
+
+/** Statistik kumulatif perusahaan (dasar misi & pencapaian). */
+export interface CompanyStats {
+  newbuildsDelivered: number;
+  repairsDelivered: number;
+  onTimeDeliveries: number;
+  tendersWon: number;
+  workersHired: number;
+  facilitiesBuilt: number;
+  accidents: number;
+  /** Total pembayaran kontrak diterima (USD). */
+  revenueUsd: number;
+  shipsDelivered: Partial<Record<ShipType, number>>;
+}
+
+export type MissionKind =
+  | 'deliverShips'
+  | 'deliverRepairs'
+  | 'winTenders'
+  | 'hireWorkers'
+  | 'buildFacilities'
+  | 'earnRevenue'
+  | 'onTimeDeliveries'
+  | 'noAccidents';
+
+export interface Mission {
+  id: string;
+  /** Singkat = 30 hari, besar = 90 hari. */
+  span: 'short' | 'long';
+  kind: MissionKind;
+  target: number;
+  /** Nilai statistik saat misi dimulai. */
+  baseline: number;
+  startDay: number;
+  endDay: number;
+  rewardXp: number;
+  rewardUsd: number;
+}
+
+export type GameMode = 'career' | 'sandbox';
 
 export interface GameState {
   /** Versi skema save. */
@@ -369,19 +434,42 @@ export interface GameState {
   /** Hari berturut-turut dengan kas negatif (bangkrut di 60). */
   negativeCashDays: number;
   gameOver: { day: number; reason: 'bankrupt' } | null;
+  // ---------------------------------------------------------------- M5
+  mode: GameMode;
+  stats: CompanyStats;
+  missions: Mission[];
+  /** Id pencapaian yang sudah didapat. */
+  achievements: string[];
+  /** Id target karier yang sudah tercapai (urut). */
+  careerDone: string[];
+  /** Hari semua target karier tercapai (game tetap bisa dilanjutkan). */
+  victoryDay: number | null;
+  /** Langkah tutorial berikutnya (0–6); -1 = selesai/dilewati. */
+  tutorialStep: number;
 }
 
 export type PlayerAction =
-  | { type: 'hire'; role: Role; count: number }
-  | { type: 'fire'; role: Role; count: number }
+  | { type: 'hire'; role: Role; count: number; locationId?: LocationId }
+  | { type: 'fire'; role: Role; count: number; locationId?: LocationId }
   | { type: 'renameCompany'; name: string }
   | { type: 'bid'; tenderId: string; priceUsd: number; durationDays: number }
   | { type: 'withdrawBid'; tenderId: string }
   | { type: 'orderMaterial'; material: Material; quantity: number }
   | { type: 'answerVariation'; projectId: string; accept: boolean }
-  | { type: 'build'; kind: FacilityKind; x: number; y: number; rotated: boolean }
-  | { type: 'buildRoad'; tiles: { x: number; y: number }[] }
-  | { type: 'removeRoad'; x: number; y: number }
+  | {
+      type: 'build';
+      kind: FacilityKind;
+      x: number;
+      y: number;
+      rotated: boolean;
+      locationId?: LocationId;
+    }
+  | { type: 'buildRoad'; tiles: { x: number; y: number }[]; locationId?: LocationId }
+  | { type: 'removeRoad'; x: number; y: number; locationId?: LocationId }
+  | { type: 'buyLand'; block: number; locationId?: LocationId }
+  | { type: 'startResearch'; researchId: string }
+  | { type: 'openLocation'; locationId: LocationId }
+  | { type: 'setTutorial'; step: number }
   | { type: 'moveFacility'; facilityId: string; x: number; y: number; rotated: boolean }
   | { type: 'sellFacility'; facilityId: string }
   | { type: 'upgradeFacility'; facilityId: string }

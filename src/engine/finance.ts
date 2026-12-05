@@ -84,6 +84,28 @@ export function applyDailyCosts(draft: GameState): void {
   postTransaction(draft, 'interest', -costs.interest);
 }
 
+/** Kategori yang bukan penghasilan kena pajak (arus pinjaman, pajak itu sendiri). */
+const NON_TAXABLE: readonly LedgerCategory[] = ['loan', 'tax'];
+
+/** Laba kena pajak satu bulan. */
+export function taxableIncome(state: GameState, month: number): number {
+  return state.ledger
+    .filter((e) => e.month === month && !NON_TAXABLE.includes(e.category))
+    .reduce((sum, e) => sum + e.amount, 0);
+}
+
+/** Awal bulan: pajak penghasilan atas laba bulan lalu, tarif lokasi kantor pusat (brief §3.8). */
+export function payMonthlyTax(draft: GameState): void {
+  const month = monthIndex(draft.day) - 1;
+  const profit = taxableIncome(draft, month);
+  const hq = draft.locations[0];
+  if (profit <= 0 || hq === undefined) return;
+  const tax = Math.round(profit * LOCATIONS[hq].taxRate);
+  if (tax <= 0) return;
+  postTransaction(draft, 'tax', -tax);
+  addLog(draft, 'taxPaid', { taxUsd: tax });
+}
+
 /** Kalah (brief §3.10): kas negatif 60 hari berturut-turut → bangkrut. */
 export function checkBankruptcy(draft: GameState): void {
   if (draft.company.cash >= 0) {
