@@ -14,6 +14,7 @@ import {
   type Rect,
 } from '../engine';
 import { gridToScreen, rectCorners, screenToTile, TILE_H, TILE_W, type Point } from './iso';
+import { YardLife } from './life';
 import { BUILDING_STYLE, COLORS, OVERLAY_COLOR, shade } from './palette';
 
 /** Pratinjau mode bangun: petak yang akan diisi dan apakah valid. */
@@ -47,9 +48,12 @@ export class YardRenderer {
   private app = new Application();
   private world = new Container();
   private ground = new Graphics();
+  /** Tanah statis di-cache sebagai satu tekstur: ribuan petak tidak digambar ulang tiap frame. */
+  private groundLayer = new Container();
   private overlayLayer = new Graphics();
   private buildings = new Graphics();
   private previewLayer = new Graphics();
+  private life: YardLife | null = null;
   private destroyed = false;
   private ready = false;
   private resizeObserver: ResizeObserver | null = null;
@@ -74,8 +78,25 @@ export class YardRenderer {
     }
     host.appendChild(this.app.canvas);
     this.app.canvas.setAttribute('aria-hidden', 'true');
-    this.world.addChild(this.ground, this.overlayLayer, this.buildings, this.previewLayer);
-    this.app.stage.addChild(this.world);
+    const life = new YardLife(this.app.renderer);
+    this.life = life;
+    this.groundLayer.addChild(this.ground);
+    this.world.addChild(
+      this.groundLayer,
+      this.overlayLayer,
+      life.actorsLayer,
+      this.buildings,
+      life.cranesLayer,
+      life.lightsLayer,
+      this.previewLayer,
+    );
+    this.app.stage.addChild(this.world, life.screenLayer);
+    let frames = 0;
+    this.app.ticker.add((ticker) => {
+      life.update(Math.min(0.1, ticker.deltaMS / 1000), this.app.screen);
+      // Jumlah objek bergerak untuk uji performa E2E (diperbarui ±2× per detik).
+      if (++frames % 30 === 0) host.dataset['moving'] = String(life.movingCount);
+    });
     this.app.stage.eventMode = 'static';
     this.app.stage.hitArea = this.app.screen;
     this.bindInput();
@@ -91,6 +112,7 @@ export class YardRenderer {
   destroy(): void {
     this.destroyed = true;
     this.resizeObserver?.disconnect();
+    this.life?.destroy();
     if (this.ready) this.app.destroy(true, { children: true });
   }
 
@@ -126,6 +148,7 @@ export class YardRenderer {
       this.groundKey = key;
       this.drawGround(input);
     }
+    this.life?.sync(input.game, input.locationId);
     this.drawOverlay(input);
     this.drawBuildings(input);
     this.drawPreview(input.preview);
@@ -193,6 +216,8 @@ export class YardRenderer {
     g.moveTo(top.x, top.y).lineTo(bottom.x, bottom.y).stroke({ width: 3, color: COLORS.shore });
     // Gerbang.
     this.diamond(g, map.gate.x, map.gate.y, 1, 1, COLORS.gate);
+    if (this.groundLayer.isCachedAsTexture) this.groundLayer.updateCacheTexture();
+    else this.groundLayer.cacheAsTexture({ antialias: true });
   }
 
   private drawOverlay(input: RenderInput): void {

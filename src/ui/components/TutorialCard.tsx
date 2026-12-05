@@ -23,7 +23,7 @@ export function TutorialCard({ onNavigate }: { onNavigate: (screen: TutorialScre
       <aside
         aria-label={t('tutorial.heading')}
         data-testid="tutorial"
-        className="fixed bottom-4 left-4 z-30 w-80 rounded-lg border border-sea-500 bg-navy-900 p-4 shadow-xl"
+        className="fixed right-4 bottom-4 z-30 w-80 rounded-lg border border-sea-500 bg-navy-900 p-4 shadow-xl"
       >
         <h2 className="font-bold text-white">{t('tutorial.finished.title')}</h2>
         <p className="mt-2 text-sm text-steel-300">{t('tutorial.finished.text')}</p>
@@ -47,7 +47,7 @@ export function TutorialCard({ onNavigate }: { onNavigate: (screen: TutorialScre
       aria-label={t('tutorial.heading')}
       aria-live="polite"
       data-testid="tutorial"
-      className="fixed bottom-4 left-4 z-30 w-80 rounded-lg border border-safety-500 bg-navy-900 p-4 shadow-xl"
+      className="fixed right-4 bottom-4 z-30 w-80 rounded-lg border border-safety-500 bg-navy-900 p-4 shadow-xl"
     >
       <p className="text-xs font-semibold tracking-wider text-safety-400 uppercase">
         {t('tutorial.progress', {
