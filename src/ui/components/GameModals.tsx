@@ -1,7 +1,7 @@
 import { EVENT_AUTO_RESOLVE_DAYS } from '../../data/events';
 import { BANKRUPTCY_DAYS } from '../../data/finance';
-import { dayToDate, eventById } from '../../engine';
-import { formatGameDate } from '../../i18n';
+import { dayToDate, eventById, valuation } from '../../engine';
+import { formatGameDate, formatMoney } from '../../i18n';
 import { useLang } from '../../i18n/langStore';
 import { useGame } from '../../store/gameStore';
 import { useUi } from '../../store/uiStore';
@@ -84,6 +84,39 @@ export function GameOverModal() {
         </Button>
         <Button className="!px-4 !py-2 text-sm" onClick={quitToTitle}>
           {t('gameOver.menu')}
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+export function VictoryModal() {
+  const { lang, t } = useLang();
+  const game = useGame((s) => s.game);
+  const quitToTitle = useGame((s) => s.quitToTitle);
+  const dialog = useUi((s) => s.dialog);
+  const seen = useUi((s) => s.victorySeen);
+  const setSeen = useUi((s) => s.setVictorySeen);
+  if (!game || game.victoryDay === null || seen || dialog !== null || game.gameOver) return null;
+  const close = () => {
+    setSeen(true);
+  };
+
+  return (
+    <Modal title={t('victory.heading')} testId="victory" onClose={close}>
+      <p className="text-steel-300">
+        {t('victory.text', {
+          company: game.company.name,
+          valuationUsd: formatMoney(lang, valuation(game)),
+          date: formatGameDate(lang, dayToDate(game.victoryDay)),
+        })}
+      </p>
+      <div className="mt-4 flex justify-end gap-2">
+        <Button variant="secondary" className="!px-4 !py-2 text-sm" onClick={quitToTitle}>
+          {t('victory.menu')}
+        </Button>
+        <Button className="!px-4 !py-2 text-sm" onClick={close}>
+          {t('victory.continue')}
         </Button>
       </div>
     </Modal>

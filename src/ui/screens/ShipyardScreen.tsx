@@ -1,8 +1,14 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { BUILD_MENU, FACILITIES } from '../../data/facilities';
-import { ROAD_COST_USD } from '../../data/map';
+import { LAND_UNLOCK_LEVEL, ROAD_COST_USD } from '../../data/map';
 import {
+  blockOfTile,
+  blockRect,
   buildCost,
+  facilityUnlockLevel,
+  isFacilityUnlocked,
+  landBlocker,
+  landCost,
   facilityAtTile,
   mapOf,
   placementError,
@@ -13,6 +19,7 @@ import {
   type FacilityKind,
   type GameState,
   type LocationId,
+  type LandBlocker,
   type PlacementError,
   type RoadError,
 } from '../../engine';
@@ -23,12 +30,15 @@ import { YardRenderer, type Preview } from '../../render/YardRenderer';
 import { useGame } from '../../store/gameStore';
 import { useUi, type Tool } from '../../store/uiStore';
 import { FacilityPanel } from '../components/FacilityPanel';
+import { LocationPicker } from '../components/LocationPicker';
+import { useActiveLocation } from '../useActiveLocation';
 
 const OVERLAYS: readonly CoverageType[] = ['power', 'air', 'hse', 'health', 'food', 'leisure'];
 
 interface Interaction {
   preview: Preview | null;
   error: PlacementError | RoadError | null;
+  landError?: LandBlocker | null;
   cost: number;
 }
 
@@ -74,6 +84,18 @@ function computeInteraction(
       cost,
     };
   }
+  if (tool.mode === 'land') {
+    const map = mapOf(game, location);
+    if (hover.x < 0 || hover.y < 0 || hover.x >= map.width || hover.y >= map.height) return none;
+    const block = blockOfTile(map, hover.x, hover.y);
+    const landError = landBlocker(game, location, block);
+    return {
+      preview: { tiles: [blockRect(map, block)], valid: landError === null },
+      error: null,
+      landError,
+      cost: map.ownedBlocks.includes(block) ? 0 : landCost(map),
+    };
+  }
   if (tool.mode === 'bulldoze') {
     return { preview: { tiles: [{ ...hover, w: 1, h: 1 }], valid: false }, error: null, cost: 0 };
   }
@@ -100,7 +122,7 @@ export function ShipyardScreen() {
   const [hover, setHover] = useState<Point | null>(null);
   const [roadStart, setRoadStart] = useState<Point | null>(null);
   const [failed, setFailed] = useState(false);
-  const location = game?.locations[0] ?? 'batam';
+  const location = useActiveLocation(game);
 
   const interaction = useMemo(
     () => (game ? computeInteraction(game, location, tool, hover, roadStart) : null),
@@ -116,7 +138,14 @@ export function ShipyardScreen() {
     if (tool.mode === 'select') {
       select(facilityAtTile(game, location, tile.x, tile.y)?.id ?? null);
     } else if (tool.mode === 'build') {
-      dispatch({ type: 'build', kind: tool.kind, x: tile.x, y: tile.y, rotated: tool.rotated });
+      dispatch({
+        type: 'build',
+        kind: tool.kind,
+        x: tile.x,
+        y: tile.y,
+        rotated: tool.rotated,
+        locationId: location,
+      });
     } else if (tool.mode === 'move') {
       dispatch({
         type: 'moveFacility',
@@ -128,10 +157,13 @@ export function ShipyardScreen() {
       setTool({ mode: 'select' });
     } else if (tool.mode === 'road') {
       const tiles = roadTiles(game, location, roadStart ?? tile, tile);
-      if (tiles.length > 0) dispatch({ type: 'buildRoad', tiles });
+      if (tiles.length > 0) dispatch({ type: 'buildRoad', tiles, locationId: location });
       setRoadStart(null);
+    } else if (tool.mode === 'land') {
+      const map = mapOf(game, location);
+      dispatch({ type: 'buyLand', block: blockOfTile(map, tile.x, tile.y), locationId: location });
     } else {
-      dispatch({ type: 'removeRoad', x: tile.x, y: tile.y });
+      dispatch({ type: 'removeRoad', x: tile.x, y: tile.y, locationId: location });
     }
   });
 
@@ -207,6 +239,7 @@ export function ShipyardScreen() {
         aria-label={t('yard.buildMenu')}
         className="flex w-60 shrink-0 flex-col gap-3 overflow-y-auto border-r border-navy-700 bg-navy-950 p-3"
       >
+        <LocationPicker game={game} />
         <div className="flex flex-col gap-1">
           <button
             type="button"
@@ -240,6 +273,17 @@ export function ShipyardScreen() {
           >
             {t('yard.tool.bulldoze')}
           </button>
+          <button
+            type="button"
+            aria-pressed={tool.mode === 'land'}
+            className={toolButton(tool.mode === 'land')}
+            onClick={() => {
+              setTool({ mode: 'land' });
+              select(null);
+            }}
+          >
+            {t('yard.tool.land')}
+          </button>
         </div>
         {BUILD_MENU.map((group) => (
           <div key={group.category}>
@@ -250,12 +294,14 @@ export function ShipyardScreen() {
               {group.kinds.map((kind: FacilityKind) => {
                 const data = FACILITIES[kind];
                 const active = tool.mode === 'build' && tool.kind === kind;
+                const unlocked = isFacilityUnlocked(game, kind);
                 return (
                   <li key={kind}>
                     <button
                       type="button"
                       aria-pressed={active}
-                      className={toolButton(active)}
+                      disabled={!unlocked}
+                      className={`${toolButton(active)} disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
                       onClick={() => {
                         setTool({ mode: 'build', kind, rotated: false });
                         select(null);
@@ -265,8 +311,15 @@ export function ShipyardScreen() {
                       <span
                         className={`block text-xs ${active ? 'text-navy-900' : 'text-steel-400'}`}
                       >
-                        {formatMoney(lang, data.buildCostUsd)} ·{' '}
-                        {t('tender.days', { days: data.buildDays })} · {data.width}×{data.height}
+                        {unlocked ? (
+                          <>
+                            {formatMoney(lang, data.buildCostUsd)} ·{' '}
+                            {t('tender.days', { days: data.buildDays })} · {data.width}×
+                            {data.height}
+                          </>
+                        ) : (
+                          t('yard.locked', { level: facilityUnlockLevel(kind) })
+                        )}
                       </span>
                     </button>
                   </li>
@@ -335,6 +388,24 @@ function StatusLine({
     return <span className="text-steel-300">{t('yard.hint.select')}</span>;
   if (tool.mode === 'bulldoze')
     return <span className="text-steel-300">{t('yard.hint.bulldoze')}</span>;
+  if (tool.mode === 'land') {
+    const landError = interaction?.landError ?? null;
+    return (
+      <span className="flex flex-wrap gap-x-3">
+        <span className="text-white">{t('yard.hint.land')}</span>
+        {interaction?.cost ? (
+          <span className="font-mono text-steel-300">
+            {t('yard.land.cost', { costUsd: formatMoney(lang, interaction.cost) })}
+          </span>
+        ) : null}
+        {landError && (
+          <span className="font-semibold text-danger-400">
+            {t(`yard.land.blocked.${landError}`, { level: LAND_UNLOCK_LEVEL })}
+          </span>
+        )}
+      </span>
+    );
+  }
   const label =
     tool.mode === 'road'
       ? roadStart

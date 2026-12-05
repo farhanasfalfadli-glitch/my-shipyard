@@ -6,7 +6,7 @@ import { gameStore, useGame } from './store/gameStore';
 import { watchNotifications } from './store/notifications';
 import { watchAutosave } from './store/saves';
 import { useUi } from './store/uiStore';
-import { EventModal, GameOverModal } from './ui/components/GameModals';
+import { EventModal, GameOverModal, VictoryModal } from './ui/components/GameModals';
 import { SaveDialog } from './ui/components/SaveDialog';
 import { Toasts } from './ui/components/Toasts';
 import { TopBar } from './ui/components/TopBar';
@@ -83,10 +83,10 @@ export function App() {
     return (
       <>
         <TitleScreen
-          onStart={(name) => {
+          onStart={(name, mode) => {
             setScreen('dashboard');
             resetUi();
-            newGame(randomSeed(), name);
+            newGame(randomSeed(), name, mode);
           }}
         />
         <SaveDialog />
@@ -139,6 +139,7 @@ export function App() {
       <Toasts />
       <EventModal />
       <GameOverModal />
+      <VictoryModal />
       <SaveDialog />
     </div>
   );

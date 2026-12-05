@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { CoverageType, FacilityKind, GameEvent } from '../engine';
+import type { CoverageType, FacilityKind, GameEvent, LocationId } from '../engine';
 
 /** Alat aktif di layar Galangan. */
 export type Tool =
@@ -7,6 +7,7 @@ export type Tool =
   | { mode: 'build'; kind: FacilityKind; rotated: boolean }
   | { mode: 'move'; facilityId: string; rotated: boolean }
   | { mode: 'road' }
+  | { mode: 'land' }
   | { mode: 'bulldoze' };
 
 export interface Toast {
@@ -18,7 +19,13 @@ export type Dialog = 'save' | 'load' | null;
 
 interface UiState {
   tool: Tool;
+  /** Lokasi galangan yang sedang dilihat (null = kantor pusat). */
+  location: LocationId | null;
+  setLocation: (location: LocationId | null) => void;
   dialog: Dialog;
+  /** Modal kemenangan sudah ditutup pada sesi ini. */
+  victorySeen: boolean;
+  setVictorySeen: (seen: boolean) => void;
   setDialog: (dialog: Dialog) => void;
   overlay: CoverageType | null;
   selectedFacilityId: string | null;
@@ -38,6 +45,14 @@ const MAX_TOASTS = 4;
 /** State tampilan saja (tidak disimpan di save). */
 export const useUi = create<UiState>()((set) => ({
   tool: { mode: 'select' },
+  location: null,
+  victorySeen: false,
+  setVictorySeen: (victorySeen) => {
+    set({ victorySeen });
+  },
+  setLocation: (location) => {
+    set({ location, selectedFacilityId: null, tool: { mode: 'select' } });
+  },
   dialog: null,
   setDialog: (dialog) => {
     set({ dialog });
@@ -74,6 +89,8 @@ export const useUi = create<UiState>()((set) => ({
   reset: () => {
     set({
       tool: { mode: 'select' },
+      location: null,
+      victorySeen: false,
       dialog: null,
       overlay: null,
       selectedFacilityId: null,

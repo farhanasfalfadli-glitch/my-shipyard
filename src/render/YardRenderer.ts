@@ -1,7 +1,8 @@
 import { Application, Container, Graphics } from 'pixi.js';
 import { FACILITIES } from '../data/facilities';
-import { MAP_HEIGHT, MAP_WIDTH } from '../data/map';
+import { LAND_BLOCK_SIZE } from '../data/map';
 import {
+  blockOfTile,
   coverageTiles,
   footprint,
   isConnected,
@@ -53,6 +54,7 @@ export class YardRenderer {
   private ready = false;
   private resizeObserver: ResizeObserver | null = null;
   private groundKey = '';
+  private fittedLocation: string | null = null;
   private lastInput: RenderInput | null = null;
   private panning: { start: Point; origin: Point; moved: boolean; button: number } | null = null;
 
@@ -83,7 +85,6 @@ export class YardRenderer {
       if (!this.destroyed) this.app.resize();
     });
     this.resizeObserver.observe(host);
-    this.fitMap();
     if (this.lastInput) this.render(this.lastInput);
   }
 
@@ -93,10 +94,8 @@ export class YardRenderer {
     if (this.ready) this.app.destroy(true, { children: true });
   }
 
-  /** Zoom & posisi awal: seluruh peta terlihat di tengah kanvas. */
-  fitMap(): void {
-    const width = MAP_WIDTH;
-    const height = MAP_HEIGHT;
+  /** Zoom & posisi awal: seluruh lahan milik terlihat di tengah kanvas. */
+  fitMap(width: number, height: number): void {
     const mapW = ((width + height) * TILE_W) / 2;
     const mapH = ((width + height) * TILE_H) / 2;
     const fit = Math.min(this.app.screen.width / mapW, this.app.screen.height / mapH) * 0.95;
@@ -116,7 +115,13 @@ export class YardRenderer {
     this.lastInput = input;
     if (!this.ready) return;
     const map = mapOf(input.game, input.locationId);
-    const key = `${String(map.width)}x${String(map.height)}:${map.roads.join(',')}`;
+    if (this.fittedLocation !== input.locationId) {
+      this.fittedLocation = input.locationId;
+      const ownedRows =
+        Math.floor(Math.max(...map.ownedBlocks) / Math.ceil(map.width / LAND_BLOCK_SIZE)) + 1;
+      this.fitMap(map.width, Math.min(map.height, ownedRows * LAND_BLOCK_SIZE));
+    }
+    const key = `${input.locationId}:${String(map.width)}x${String(map.height)}:${map.roads.join(',')}:${map.ownedBlocks.join(',')}`;
     if (key !== this.groundKey) {
       this.groundKey = key;
       this.drawGround(input);
@@ -144,23 +149,42 @@ export class YardRenderer {
   private drawGround(input: RenderInput): void {
     const map = mapOf(input.game, input.locationId);
     const roads = new Set(map.roads);
+    const owned = new Set(map.ownedBlocks);
     const g = this.ground;
     g.clear();
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const water = x >= map.landWidth;
         const alt = (x + y) % 2 === 0;
+        const mine = owned.has(blockOfTile(map, x, y));
         const color = water
           ? alt
             ? COLORS.water
             : COLORS.waterAlt
-          : alt
-            ? COLORS.land
-            : COLORS.landAlt;
+          : !mine
+            ? alt
+              ? COLORS.landLocked
+              : COLORS.landLockedAlt
+            : alt
+              ? COLORS.land
+              : COLORS.landAlt;
         this.diamond(g, x, y, 1, 1, color);
         if (roads.has(y * map.width + x)) {
           this.diamond(g, x, y, 1, 1, COLORS.road);
         }
+      }
+    }
+    // Batas lahan milik (garis di tepi blok milik yang berbatasan dengan blok lain).
+    const cols = Math.ceil(map.width / LAND_BLOCK_SIZE);
+    for (const b of map.ownedBlocks) {
+      const bx = (b % cols) * LAND_BLOCK_SIZE;
+      const by = Math.floor(b / cols) * LAND_BLOCK_SIZE;
+      const bw = Math.min(LAND_BLOCK_SIZE, map.landWidth - bx);
+      if (bw <= 0) continue;
+      if (!owned.has(b + cols) && by + LAND_BLOCK_SIZE < map.height) {
+        const p = gridToScreen(bx, by + LAND_BLOCK_SIZE);
+        const q = gridToScreen(bx + bw, by + LAND_BLOCK_SIZE);
+        g.moveTo(p.x, p.y).lineTo(q.x, q.y).stroke({ width: 2, color: COLORS.blockEdge });
       }
     }
     // Garis pantai.

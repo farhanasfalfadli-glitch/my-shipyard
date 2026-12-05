@@ -5,6 +5,7 @@ import {
   bidBlocker,
   bidLimits,
   isBidWithinLimits,
+  shipResearchRequirement,
   tenderRegion,
   winChance,
   type ContractKind,
@@ -102,6 +103,9 @@ function TenderCard({ game, tender }: { game: GameState; tender: Tender }) {
       min: tender.minReputation,
       region: t(`region.${region}`),
     });
+  } else if (blocker === 'research') {
+    const req = shipResearchRequirement(tender.shipType);
+    blockerText = t('tender.blocked.research', { research: req ? t(`research.${req.id}`) : '' });
   } else if (blocker === 'closed') {
     blockerText = t('tender.blocked.closed');
   }

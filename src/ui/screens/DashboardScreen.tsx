@@ -6,11 +6,14 @@ import {
   dailyCosts,
   dailyWageOf,
   dayToDate,
+  impressionScore,
+  valuation,
   type FacilityKind,
 } from '../../engine';
 import { formatGameDate, formatMoney, formatNumber } from '../../i18n';
 import { useLang } from '../../i18n/langStore';
 import { useGame } from '../../store/gameStore';
+import { AchievementsPanel, CareerPanel, MissionsPanel } from '../components/GoalPanels';
 import { Panel, Stat } from '../components/Panel';
 import { formatLogEntry, roleLabel } from '../format';
 
@@ -62,6 +65,16 @@ export function DashboardScreen() {
           value={t('dash.perTon', { priceUsd: formatMoney(lang, game.market.steelPrice) })}
         />
       </section>
+
+      <CareerPanel game={game} />
+      <MissionsPanel game={game} />
+      <Panel title={t('dash.impression')}>
+        <p className="font-mono text-2xl font-bold text-white" data-testid="impression">
+          {formatNumber(lang, impressionScore(game))} / 100
+        </p>
+        <p className="mt-3 text-sm text-steel-400">{t('dash.valuation')}</p>
+        <p className="font-mono text-lg text-white">{formatMoney(lang, valuation(game))}</p>
+      </Panel>
 
       <Panel title={t('dash.workforce')} className="lg:col-span-2">
         <table className="w-full text-sm">
@@ -119,6 +132,8 @@ export function DashboardScreen() {
           <dd className="text-right font-mono text-white">{game.tenders.length}</dd>
         </dl>
       </Panel>
+
+      <AchievementsPanel game={game} className="lg:col-span-3" />
 
       <Panel title={t('dash.log')} className="lg:col-span-3">
         <ul className="flex flex-col gap-1 text-sm" data-testid="log">

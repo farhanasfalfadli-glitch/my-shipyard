@@ -1,7 +1,7 @@
 import { COMPETITORS } from '../../data/competitors';
-import { LOCATIONS } from '../../data/locations';
-import type { LocationId, Region } from '../../engine';
-import { formatNumber } from '../../i18n';
+import { LOCATION_ORDER, LOCATIONS } from '../../data/locations';
+import { locationBlocker, type GameState, type LocationId, type Region } from '../../engine';
+import { formatMoney, formatNumber } from '../../i18n';
 import { useLang } from '../../i18n/langStore';
 import { useGame } from '../../store/gameStore';
 import { Panel, Stat } from '../components/Panel';
@@ -42,15 +42,15 @@ export function WorldScreen() {
                 <th className="py-1 text-right font-medium">{t('world.wage')}</th>
                 <th className="py-1 text-right font-medium">{t('world.productivity')}</th>
                 <th className="py-1 text-right font-medium">{t('world.tax')}</th>
+                <th className="py-1 text-right font-medium">{t('world.weather')}</th>
                 <th className="py-1 pl-4 font-medium" />
               </tr>
             </thead>
             <tbody>
-              {(Object.keys(LOCATIONS) as LocationId[]).map((id) => {
+              {LOCATION_ORDER.map((id) => {
                 const loc = LOCATIONS[id];
-                const owned = game.locations.includes(id);
                 return (
-                  <tr key={id} className="border-t border-navy-700">
+                  <tr key={id} className="border-t border-navy-700" data-testid="location-row">
                     <td className="py-1.5 text-white">
                       {loc.name} <span className="text-steel-400">({loc.country})</span>
                     </td>
@@ -60,8 +60,9 @@ export function WorldScreen() {
                     </td>
                     <td className="py-1.5 text-right font-mono">{percent(loc.productivity)}</td>
                     <td className="py-1.5 text-right font-mono">{percent(loc.taxRate)}</td>
-                    <td className={`py-1.5 pl-4 ${owned ? 'text-sea-500' : 'text-steel-400'}`}>
-                      {owned ? t('world.owned') : t('world.locked')}
+                    <td className="py-1.5 text-right font-mono">{percent(loc.weatherRisk)}</td>
+                    <td className="py-1.5 pl-4">
+                      <LocationAction game={game} id={id} />
                     </td>
                   </tr>
                 );
@@ -70,6 +71,8 @@ export function WorldScreen() {
           </table>
         </div>
       </Panel>
+
+      <p className="-mt-2 text-xs text-steel-400">{t('world.presence')}</p>
 
       <Panel title={t('world.competitors')}>
         <table className="w-full text-sm">
@@ -104,5 +107,37 @@ export function WorldScreen() {
         </table>
       </Panel>
     </main>
+  );
+}
+
+function LocationAction({ game, id }: { game: GameState; id: LocationId }) {
+  const { lang, t } = useLang();
+  const dispatch = useGame((s) => s.dispatch);
+  if (game.locations[0] === id) return <span className="text-sea-500">{t('world.hq')}</span>;
+  if (game.locations.includes(id)) return <span className="text-sea-500">{t('world.owned')}</span>;
+  const blocker = locationBlocker(game, id);
+  const cost = LOCATIONS[id].openCostUsd;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        disabled={blocker !== null}
+        title={t('world.openCost', { costUsd: formatMoney(lang, cost) })}
+        onClick={() => {
+          dispatch({ type: 'openLocation', locationId: id });
+        }}
+        className="rounded bg-safety-500 px-2 py-1 text-xs font-semibold text-navy-950 hover:bg-safety-400 disabled:cursor-not-allowed disabled:bg-navy-700 disabled:text-steel-500"
+      >
+        {t('world.open')} · {formatMoney(lang, cost)}
+      </button>
+      {blocker === 'level' && (
+        <span className="text-xs text-steel-400">
+          {t('world.blocked.level', { level: LOCATIONS[id].unlockLevel })}
+        </span>
+      )}
+      {blocker === 'cash' && (
+        <span className="text-xs text-steel-400">{t('world.blocked.cash')}</span>
+      )}
+    </div>
   );
 }

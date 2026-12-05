@@ -6,24 +6,26 @@ import {
   STARTING_LOCATION,
 } from '../../data/economy';
 import { LOCATIONS } from '../../data/locations';
+import type { GameMode } from '../../engine';
 import { LANGS, formatMoney } from '../../i18n';
 import { useLang } from '../../i18n/langStore';
 import { useUi } from '../../store/uiStore';
 import { Button } from '../components/Button';
 
 interface TitleScreenProps {
-  onStart: (companyName: string) => void;
+  onStart: (companyName: string, mode: GameMode) => void;
 }
 
 export function TitleScreen({ onStart }: TitleScreenProps) {
   const { lang, setLang, t } = useLang();
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState(DEFAULT_COMPANY_NAME);
+  const [mode, setMode] = useState<GameMode>('career');
   const setDialog = useUi((s) => s.setDialog);
 
   const submit = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    onStart(name);
+    onStart(name, mode);
   };
 
   return (
@@ -63,6 +65,30 @@ export function TitleScreen({ onStart }: TitleScreenProps) {
               autoFocus
               className="rounded-md border border-steel-500 bg-navy-950 px-3 py-2 text-white focus:border-safety-400"
             />
+            <fieldset className="mt-1 flex flex-col gap-2">
+              <legend className="mb-1 text-sm text-steel-300">{t('newGame.mode')}</legend>
+              {(['career', 'sandbox'] as const).map((m) => (
+                <label
+                  key={m}
+                  className={`flex cursor-pointer gap-2 rounded-md border p-2 text-sm ${mode === m ? 'border-safety-500 bg-navy-950' : 'border-navy-700'}`}
+                >
+                  <input
+                    type="radio"
+                    name="mode"
+                    value={m}
+                    checked={mode === m}
+                    onChange={() => {
+                      setMode(m);
+                    }}
+                    className="mt-1 accent-safety-500"
+                  />
+                  <span>
+                    <span className="block font-semibold text-white">{t(`mode.${m}`)}</span>
+                    <span className="block text-xs text-steel-400">{t(`mode.${m}Desc`)}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
             <div className="mt-2 flex gap-3">
               <Button
                 variant="secondary"

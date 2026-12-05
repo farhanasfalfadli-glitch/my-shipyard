@@ -1,7 +1,8 @@
 import { BANKRUPTCY_DAYS } from '../../data/finance';
 import { SPEEDS } from '../../data/time';
-import { cashStatus, dayToDate } from '../../engine';
-import { formatGameDate, formatMoney } from '../../i18n';
+import { MAX_SHIPYARD_LEVEL } from '../../data/progression';
+import { cashStatus, dayToDate, xpForLevel } from '../../engine';
+import { formatGameDate, formatMoney, formatNumber } from '../../i18n';
 import { useLang } from '../../i18n/langStore';
 import { useGame } from '../../store/gameStore';
 import { useUi } from '../../store/uiStore';
@@ -20,6 +21,8 @@ export function TopBar() {
   return (
     <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-navy-700 bg-navy-950 px-4 py-2">
       <span className="font-bold text-white">{game.company.name}</span>
+
+      <LevelBadge level={game.progression.level} xp={game.progression.xp} />
 
       <div className="flex flex-col leading-tight">
         <span className="text-xs text-steel-400">{t('topbar.cash')}</span>
@@ -89,5 +92,39 @@ export function TopBar() {
         </button>
       </div>
     </header>
+  );
+}
+
+function LevelBadge({ level, xp }: { level: number; xp: number }) {
+  const { lang, t } = useLang();
+  const max = level >= MAX_SHIPYARD_LEVEL;
+  const from = xpForLevel(level);
+  const to = xpForLevel(level + 1);
+  const fraction = max ? 1 : (xp - from) / (to - from);
+  const title = max
+    ? t('level.max')
+    : t('level.xp', { xp: formatNumber(lang, xp), next: formatNumber(lang, to) });
+  return (
+    <div className="flex flex-col leading-tight" title={title} data-testid="level">
+      <span className="text-xs text-steel-400">{t('level.heading')}</span>
+      <span className="flex items-center gap-2">
+        <span className="font-mono font-semibold text-safety-500">
+          {t('level.label', { level })}
+        </span>
+        <span
+          className="h-1.5 w-16 overflow-hidden rounded bg-navy-700"
+          role="progressbar"
+          aria-label={title}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(fraction * 100)}
+        >
+          <span
+            className="block h-full bg-safety-500"
+            style={{ width: `${String(Math.round(fraction * 100))}%` }}
+          />
+        </span>
+      </span>
+    </div>
   );
 }

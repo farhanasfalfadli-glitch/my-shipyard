@@ -1,6 +1,9 @@
 import { DEPARTMENT_ORDER, type DepartmentEffect } from '../data/departments';
 import { EVENTS, type EventEffect, type EventId } from '../data/events';
 import { FACILITIES } from '../data/facilities';
+import { ACHIEVEMENTS, CAREER_GOALS, MISSION_TEMPLATES } from '../data/goals';
+import { LOCATION_ORDER, LOCATIONS } from '../data/locations';
+import { RESEARCH, type ResearchEffect } from '../data/research';
 import {
   dayToDate,
   type FacilityKind,
@@ -53,6 +56,10 @@ const STAGES: readonly StageId[] = [
 const FACILITY_KINDS = Object.keys(FACILITIES) as FacilityKind[];
 const MATERIALS: readonly Material[] = ['steel', 'machinery', 'electronics', 'paint'];
 const EVENT_IDS: readonly EventId[] = EVENTS.map((e) => e.id);
+const MISSION_KINDS = MISSION_TEMPLATES.map((m) => m.kind);
+const ACHIEVEMENT_IDS = ACHIEVEMENTS.map((a) => a.id);
+const CAREER_IDS = CAREER_GOALS.map((g) => g.id);
+const RESEARCH_IDS = RESEARCH.map((r) => r.id);
 
 function isOneOf<T extends string>(list: readonly T[], value: unknown): value is T {
   return typeof value === 'string' && (list as readonly string[]).includes(value);
@@ -80,6 +87,15 @@ export function formatLogEntry(t: Translate, lang: Lang, event: GameEvent): stri
     else if (key === 'department' && isOneOf(DEPARTMENT_ORDER, value))
       params[key] = t(`dept.${value}`);
     else if (key === 'event' && isOneOf(EVENT_IDS, value)) params[key] = t(`event.${value}.title`);
+    else if (key === 'mission' && isOneOf(MISSION_KINDS, value))
+      params[key] = t(`mission.name.${value}`);
+    else if (key === 'achievement' && isOneOf(ACHIEVEMENT_IDS, value))
+      params[key] = t(`achievement.${value}.title`);
+    else if (key === 'goal' && isOneOf(CAREER_IDS, value)) params[key] = t(`career.goal.${value}`);
+    else if (key === 'research' && isOneOf(RESEARCH_IDS, value))
+      params[key] = t(`research.${value}`);
+    else if (key === 'location' && isOneOf(LOCATION_ORDER, value))
+      params[key] = LOCATIONS[value].name;
     else if (key === 'onTime') params[key] = value === 1 ? t('project.onTime') : t('project.late');
     else if (key === 'arrivalDay' && typeof value === 'number')
       params[key] = formatGameDate(lang, dayToDate(value));
@@ -199,4 +215,34 @@ export function eventEffectText(t: Translate, lang: Lang, effect: EventEffect): 
         material: materialLabel(t, effect.material),
       });
   }
+}
+
+/** Daftar efek riset sebagai teks, mis. `Produksi +5% · Gaji −3%`. */
+export function researchEffectList(t: Translate, lang: Lang, effect: ResearchEffect): string {
+  const parts: string[] = [];
+  const pct = (v: number) => formatPercent(lang, v, 1, true);
+  const simple = [
+    'production',
+    'materialUse',
+    'materialPrice',
+    'tenderPrice',
+    'tenderCount',
+    'accident',
+    'defect',
+    'wages',
+    'training',
+  ] as const;
+  for (const key of simple) {
+    const value = effect[key];
+    if (value !== undefined) parts.push(t(`research.effect.${key}`, { value: pct(value) }));
+  }
+  if (effect.morale !== undefined)
+    parts.push(t('research.effect.morale', { value: `+${formatNumber(lang, effect.morale)}` }));
+  for (const [stage, value] of Object.entries(effect.stageSpeed ?? {})) {
+    if (isOneOf(STAGES, stage))
+      parts.push(t('research.effect.stage', { stage: stageLabel(t, stage), value: pct(value) }));
+  }
+  if (effect.unlockShip)
+    parts.push(t('research.effect.unlockShip', { ship: shipLabel(t, effect.unlockShip) }));
+  return parts.join(' · ');
 }

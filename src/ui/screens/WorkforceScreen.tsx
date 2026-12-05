@@ -14,19 +14,22 @@ import { Button } from '../components/Button';
 import { Panel } from '../components/Panel';
 import { roleLabel } from '../format';
 import { OvertimeToggle } from './DepartmentsScreen';
+import { LocationPicker } from '../components/LocationPicker';
+import { useActiveLocation } from '../useActiveLocation';
 
 export function WorkforceScreen() {
   const { lang, t } = useLang();
   const game = useGame((s) => s.game);
   const dispatch = useGame((s) => s.dispatch);
   const [amounts, setAmounts] = useState<Partial<Record<Role, number>>>({});
+  const location = useActiveLocation(game);
   if (!game) return null;
   const morale = averageMorale(game);
   const hasHrd = departmentLevel(game, 'hrd') > 0;
 
   return (
     <main className="mx-auto w-full max-w-6xl p-4">
-      <Panel title={t('workforce.heading')}>
+      <Panel title={t('workforce.heading')} actions={<LocationPicker game={game} />}>
         {game.strikeDaysLeft > 0 && (
           <p
             role="alert"
@@ -69,7 +72,7 @@ export function WorkforceScreen() {
             <tbody>
               {ROLE_ORDER.map((role) => {
                 const group = game.workforce.find(
-                  (g) => g.role === role && g.locationId === game.locations[0],
+                  (g) => g.role === role && g.locationId === location,
                 );
                 const count = group?.count ?? 0;
                 const amount = amounts[role] ?? 1;
@@ -112,7 +115,7 @@ export function WorkforceScreen() {
                           aria-label={`${t('workforce.hire')} ${roleLabel(t, role)}`}
                           title={t('workforce.hireCost', { costUsd: formatMoney(lang, hireCost) })}
                           onClick={() => {
-                            dispatch({ type: 'hire', role, count: amount });
+                            dispatch({ type: 'hire', role, count: amount, locationId: location });
                           }}
                         >
                           {t('workforce.hire')}
@@ -123,7 +126,7 @@ export function WorkforceScreen() {
                           disabled={count < amount}
                           aria-label={`${t('workforce.fire')} ${roleLabel(t, role)}`}
                           onClick={() => {
-                            dispatch({ type: 'fire', role, count: amount });
+                            dispatch({ type: 'fire', role, count: amount, locationId: location });
                           }}
                         >
                           {t('workforce.fire')}

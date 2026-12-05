@@ -6,6 +6,7 @@ import {
   createNewGame,
   importantEventsToday,
   tick,
+  type GameMode,
   type GameState,
   type PlayerAction,
 } from '../engine';
@@ -19,7 +20,7 @@ export interface GameStoreState {
   lastSpeed: RunningSpeed;
   /** Naik tiap game baru/dimuat; pengamat (toast, autosave) mengabaikan pergantian sesi. */
   session: number;
-  newGame: (seed: number, companyName: string) => void;
+  newGame: (seed: number, companyName: string, mode?: GameMode) => void;
   /** Ganti game dengan state hasil muat; selalu mulai dalam keadaan pause. */
   loadGame: (state: GameState) => void;
   quitToTitle: () => void;
@@ -36,9 +37,9 @@ export function createGameStore() {
     speed: 0,
     lastSpeed: 1,
     session: 0,
-    newGame: (seed, companyName) => {
+    newGame: (seed, companyName, mode = 'career') => {
       set((s) => ({
-        game: createNewGame(seed, companyName),
+        game: createNewGame(seed, companyName, mode),
         speed: 0,
         lastSpeed: 1,
         session: s.session + 1,
@@ -73,7 +74,9 @@ export function createGameStore() {
         set({ speed: 0 });
         return;
       }
-      set(importantEventsToday(next).length > 0 ? { game: next, speed: 0 } : { game: next });
+      const won = game.victoryDay === null && next.victoryDay !== null;
+      const pause = won || importantEventsToday(next).length > 0;
+      set(pause ? { game: next, speed: 0 } : { game: next });
     },
   }));
 }

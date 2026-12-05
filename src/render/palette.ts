@@ -33,6 +33,11 @@ export const BUILDING_STYLE: Record<FacilityKind, { color: number; height: numbe
   legalOffice: { color: 0xc9b9a3, height: 28 },
   serverRoom: { color: 0x3b4f6b, height: 20 },
   rndCenter: { color: 0x8fd3c9, height: 42 },
+  fence: { color: 0x9aa5b4, height: 6 },
+  flagpole: { color: 0xd9e2ee, height: 4 },
+  signboard: { color: 0x1f6fb2, height: 12 },
+  anchorStatue: { color: 0x7a8696, height: 8 },
+  fountain: { color: 0xc8d3e0, height: 5 },
 };
 
 export const OVERLAY_COLOR: Record<CoverageType, number> = {
@@ -48,6 +53,10 @@ export const COLORS = {
   background: 0x070e1a,
   land: 0x34443a,
   landAlt: 0x31403a,
+  /** Lahan yang belum dibeli. */
+  landLocked: 0x1c2530,
+  landLockedAlt: 0x1a222c,
+  blockEdge: 0x4a5a6e,
   water: 0x1c4f7a,
   waterAlt: 0x1a4870,
   shore: 0xc9b98a,
