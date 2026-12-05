@@ -18,6 +18,7 @@ import {
   upgradeFacility,
 } from './construction';
 import { openLocation } from './locations';
+import { advanceTutorial, tutorialStepDone } from './tutorial';
 import { startResearch } from './research';
 import { dailyWageOf, postTransaction } from './finance';
 import { isValidOrderQuantity, orderCost, placeOrder } from './materials';
@@ -43,7 +44,17 @@ function findGroup(state: GameState, role: Role, locationId: LocationId) {
  * Terapkan aksi pemain. Fungsi murni.
  * Aksi tidak valid mengembalikan state yang SAMA (referensi identik), sehingga UI tahu tidak ada perubahan.
  */
+/** Jalankan aksi pemain lalu majukan tutorial bila langkahnya kini terpenuhi. */
 export function applyAction(state: GameState, action: PlayerAction): GameState {
+  const next = applyPlayerAction(state, action);
+  if (next === state || next.tutorialStep < 0 || !tutorialStepDone(next, next.tutorialStep))
+    return next;
+  return produce(next, (draft) => {
+    advanceTutorial(draft);
+  });
+}
+
+function applyPlayerAction(state: GameState, action: PlayerAction): GameState {
   // Setelah bangkrut hanya bisa memuat save / game baru.
   if (state.gameOver) return state;
   switch (action.type) {

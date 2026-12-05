@@ -164,3 +164,4 @@ export {
 export { impressionScore } from './departments';
 export { projectLocation } from './production';
 export { taxableIncome } from './finance';
+export { advanceTutorial, tutorialStepDone } from './tutorial';

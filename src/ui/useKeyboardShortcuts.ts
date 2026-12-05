@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import { SPEEDS } from '../data/time';
 import { gameStore } from '../store/gameStore';
+import { useUi } from '../store/uiStore';
 
-/** Spasi = jeda/lanjut, 1–4 = kecepatan (brief §5). */
+/** Spasi = jeda/lanjut, 1–4 = kecepatan, S = simpan (brief §5). */
 export function useKeyboardShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -16,6 +17,12 @@ export function useKeyboardShortcuts(): void {
       if (e.code === 'Space') {
         e.preventDefault();
         togglePause();
+        return;
+      }
+      if (e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        setSpeed(0);
+        useUi.getState().setDialog('save');
         return;
       }
       const index = ['1', '2', '3', '4'].indexOf(e.key);

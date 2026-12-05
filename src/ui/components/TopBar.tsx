@@ -6,6 +6,8 @@ import { formatGameDate, formatMoney, formatNumber } from '../../i18n';
 import { useLang } from '../../i18n/langStore';
 import { useGame } from '../../store/gameStore';
 import { useUi } from '../../store/uiStore';
+import { useSyncExternalStore } from 'react';
+import { audio } from '../audio';
 
 const CASH_COLORS = { ok: 'text-white', caution: 'text-warn-400', danger: 'text-danger-400' };
 
@@ -73,6 +75,7 @@ export function TopBar() {
       </div>
 
       <div className="ml-auto flex items-center gap-2">
+        <MuteButton />
         <button
           type="button"
           onClick={() => {
@@ -126,5 +129,29 @@ function LevelBadge({ level, xp }: { level: number; xp: number }) {
         </span>
       </span>
     </div>
+  );
+}
+
+function MuteButton() {
+  const { t } = useLang();
+  const muted = useSyncExternalStore(
+    (cb) => audio.subscribe(cb),
+    () => audio.muted,
+  );
+  const label = muted ? t('topbar.unmute') : t('topbar.mute');
+  return (
+    <button
+      type="button"
+      aria-pressed={muted}
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        audio.setMuted(!muted);
+      }}
+      className="rounded border border-steel-500 px-2 py-1 text-sm text-steel-300 hover:border-steel-300"
+      data-testid="mute"
+    >
+      {muted ? '🔇' : '🔊'}
+    </button>
   );
 }

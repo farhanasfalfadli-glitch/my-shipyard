@@ -10,6 +10,7 @@ import {
   payMonthlyTax,
 } from './finance';
 import { checkAchievements, checkCareer, updateMissions } from './goals';
+import { advanceTutorial } from './tutorial';
 import { advanceResearch } from './research';
 import { refreshHeadCandidates } from './heads';
 import { expireHedges } from './loans';
@@ -47,6 +48,7 @@ export function tick(state: GameState): GameState {
     rollEvents(draft);
     advanceResearch(draft);
     updateMissions(draft);
+    advanceTutorial(draft);
     checkAchievements(draft);
     checkCareer(draft);
     checkCashWarning(draft);

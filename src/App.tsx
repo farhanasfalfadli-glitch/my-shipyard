@@ -7,6 +7,8 @@ import { watchNotifications } from './store/notifications';
 import { watchAutosave } from './store/saves';
 import { useUi } from './store/uiStore';
 import { EventModal, GameOverModal, VictoryModal } from './ui/components/GameModals';
+import { TutorialCard } from './ui/components/TutorialCard';
+import { audio } from './ui/audio';
 import { SaveDialog } from './ui/components/SaveDialog';
 import { Toasts } from './ui/components/Toasts';
 import { TopBar } from './ui/components/TopBar';
@@ -69,15 +71,28 @@ export function App() {
   useEffect(() => {
     syncDocumentLang();
     const stopClock = startClock(gameStore);
-    const stopWatch = watchNotifications(gameStore, pushToasts);
+    const stopWatch = watchNotifications(gameStore, (events) => {
+      pushToasts(events);
+      audio.notify(events.some((e) => e.important) ? 'important' : 'info');
+    });
+    const unlock = () => {
+      audio.unlock();
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
     const stopAutosave = watchAutosave(gameStore);
     return () => {
       stopClock();
       stopWatch();
       stopAutosave();
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
     };
   }, [pushToasts]);
   useKeyboardShortcuts();
+  useEffect(() => {
+    audio.setAmbience(inGame);
+  }, [inGame]);
 
   if (!inGame) {
     return (
@@ -137,6 +152,7 @@ export function App() {
         </Suspense>
       </div>
       <Toasts />
+      <TutorialCard onNavigate={setScreen} />
       <EventModal />
       <GameOverModal />
       <VictoryModal />

@@ -18,6 +18,7 @@ import { useGame } from '../../store/gameStore';
 import { Button } from '../components/Button';
 import { Panel } from '../components/Panel';
 import { repairLabel, shipLabel } from '../format';
+import { Term } from '../components/Term';
 
 type KindFilter = 'all' | ContractKind;
 const KIND_FILTERS: readonly KindFilter[] = ['all', 'newbuild', 'repair'];
@@ -128,7 +129,12 @@ function TenderCard({ game, tender }: { game: GameState; tender: Tender }) {
             <span className="font-normal text-steel-400">· {SHIPS[tender.shipType].sizeLabel}</span>
           </p>
           {tender.repairType && (
-            <p className="text-sm text-steel-300">{repairLabel(t, tender.repairType)}</p>
+            <p className="text-sm text-steel-300">
+              <Term
+                label={repairLabel(t, tender.repairType)}
+                hint={t(`glossary.repair.${tender.repairType}`)}
+              />
+            </p>
           )}
           <p className="text-sm text-steel-400">
             {owner?.name} · {owner?.country} · {t(`region.${region}`)} ·{' '}

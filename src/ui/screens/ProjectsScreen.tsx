@@ -8,6 +8,7 @@ import { BerthGantt } from '../components/BerthGantt';
 import { Button } from '../components/Button';
 import { Panel, ProgressBar } from '../components/Panel';
 import { repairLabel, shipLabel, stageLabel } from '../format';
+import { Term } from '../components/Term';
 
 export function ProjectsScreen() {
   const { t } = useLang();
@@ -65,7 +66,12 @@ function ProjectCard({ game, project }: { game: GameState; project: Project }) {
             </span>
           </p>
           {project.repairType && (
-            <p className="text-sm text-steel-300">{repairLabel(t, project.repairType)}</p>
+            <p className="text-sm text-steel-300">
+              <Term
+                label={repairLabel(t, project.repairType)}
+                hint={t(`glossary.repair.${project.repairType}`)}
+              />
+            </p>
           )}
           <p className="text-sm text-steel-400">{owner?.name}</p>
         </div>
@@ -93,7 +99,7 @@ function ProjectCard({ game, project }: { game: GameState; project: Project }) {
                   : 'bg-navy-800 text-steel-400'
             }`}
           >
-            {stageLabel(t, stage.id)}
+            <Term label={stageLabel(t, stage.id)} hint={t(`glossary.stage.${stage.id}`)} />
           </li>
         ))}
       </ol>
