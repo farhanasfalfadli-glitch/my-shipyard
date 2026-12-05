@@ -12,7 +12,11 @@ test('simpan → muat ulang halaman → muat menghasilkan game yang sama', async
   await page.getByRole('button', { name: 'Mulai' }).click();
 
   await page.getByRole('button', { name: 'Tender', exact: true }).click();
-  const tug = page.getByTestId('tender').filter({ hasText: 'Samudra Lines' });
+  const tug = page
+    .getByTestId('tender')
+    .filter({ hasText: 'Samudra Lines' })
+    .filter({ hasText: 'Tugboat' })
+    .first();
   await tug.getByRole('button', { name: 'Tawar' }).click();
   await tug.getByRole('button', { name: 'Kirim tawaran' }).click();
 

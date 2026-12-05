@@ -12,7 +12,11 @@ test('tawar tender tugboat, lihat proyek & gudang, tanpa error console', async (
   await page.getByRole('button', { name: 'Mulai' }).click();
 
   await page.getByRole('button', { name: 'Tender', exact: true }).click();
-  const tug = page.getByTestId('tender').filter({ hasText: 'Samudra Lines' });
+  const tug = page
+    .getByTestId('tender')
+    .filter({ hasText: 'Samudra Lines' })
+    .filter({ hasText: 'Tugboat' })
+    .first();
   await tug.getByRole('button', { name: 'Tawar' }).click();
   await expect(tug.getByTestId('win-chance')).toHaveText(/\d+%/);
   await tug.getByRole('button', { name: 'Kirim tawaran' }).click();
