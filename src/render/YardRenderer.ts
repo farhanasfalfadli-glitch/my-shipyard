@@ -1,5 +1,4 @@
-import { Application, Container, Graphics } from 'pixi.js';
-import { FACILITIES } from '../data/facilities';
+import { Application, Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import { LAND_BLOCK_SIZE } from '../data/map';
 import {
   blockOfTile,
@@ -8,14 +7,25 @@ import {
   isConnected,
   mapOf,
   projectProgress,
+  type Facility,
   type CoverageType,
   type GameState,
   type LocationId,
   type Rect,
 } from '../engine';
 import { gridToScreen, rectCorners, screenToTile, TILE_H, TILE_W, type Point } from './iso';
-import { YardLife } from './life';
-import { BUILDING_STYLE, COLORS, OVERLAY_COLOR, shade } from './palette';
+import { makeTileTextures, tileVariant, TILE_ART_W, type TileKind } from './ground';
+import { applyBaked, YardLife } from './life';
+import { glowLevel, nightTint } from './lifeModel';
+import { shipStage } from './models';
+import { COLORS, OVERLAY_COLOR } from './palette';
+import { ART_SCALE, imageTexture, SpriteBank } from './sprites';
+
+interface FacilitySprites {
+  body: Sprite;
+  glow: Sprite;
+  pool: Sprite;
+}
 
 /** Pratinjau mode bangun: petak yang akan diisi dan apakah valid. */
 export interface Preview {
@@ -47,12 +57,20 @@ const MAX_ZOOM = 2.5;
 export class YardRenderer {
   private app = new Application();
   private world = new Container();
-  private ground = new Graphics();
   /** Tanah statis di-cache sebagai satu tekstur: ribuan petak tidak digambar ulang tiap frame. */
   private groundLayer = new Container();
   private overlayLayer = new Graphics();
-  private buildings = new Graphics();
+  /** Genangan cahaya lampu di tanah (malam), tidak ikut ditint. */
+  private poolsLayer = new Container();
+  /** Sprite gedung (ditint malam) + sprite lampunya (tidak ditint), diurut kedalaman. */
+  private buildingsLayer = new Container();
+  private markers = new Graphics();
   private previewLayer = new Graphics();
+  private bank = new SpriteBank();
+  private tiles: Record<TileKind, Texture[]> | null = null;
+  private poolTexture: Texture | null = null;
+  private facilitySprites = new Map<string, FacilitySprites>();
+  private tintKey = -1;
   private life: YardLife | null = null;
   private destroyed = false;
   private ready = false;
@@ -78,22 +96,27 @@ export class YardRenderer {
     }
     host.appendChild(this.app.canvas);
     this.app.canvas.setAttribute('aria-hidden', 'true');
-    const life = new YardLife(this.app.renderer);
+    const life = new YardLife(this.bank);
     this.life = life;
-    this.groundLayer.addChild(this.ground);
+    this.tiles = makeTileTextures();
+    this.poolTexture = lightPoolTexture();
+    this.buildingsLayer.sortableChildren = true;
+    this.poolsLayer.blendMode = 'add';
     this.world.addChild(
       this.groundLayer,
       this.overlayLayer,
+      this.poolsLayer,
       life.actorsLayer,
-      this.buildings,
+      this.buildingsLayer,
       life.cranesLayer,
-      life.lightsLayer,
+      this.markers,
       this.previewLayer,
     );
     this.app.stage.addChild(this.world, life.screenLayer);
     let frames = 0;
     this.app.ticker.add((ticker) => {
       life.update(Math.min(0.1, ticker.deltaMS / 1000), this.app.screen);
+      this.applyNight(life.night);
       // Jumlah objek bergerak untuk uji performa E2E (diperbarui ±2× per detik).
       if (++frames % 30 === 0) host.dataset['moving'] = String(life.movingCount);
     });
@@ -114,6 +137,7 @@ export class YardRenderer {
     this.resizeObserver?.disconnect();
     this.life?.destroy();
     if (this.ready) this.app.destroy(true, { children: true });
+    this.bank.destroy();
   }
 
   /** Zoom & posisi awal: seluruh lahan milik terlihat di tengah kanvas. */
@@ -170,34 +194,39 @@ export class YardRenderer {
   }
 
   private drawGround(input: RenderInput): void {
+    const tiles = this.tiles;
+    if (!tiles) return;
     const map = mapOf(input.game, input.locationId);
     const roads = new Set(map.roads);
     const owned = new Set(map.ownedBlocks);
-    const g = this.ground;
-    g.clear();
+    const layer = this.groundLayer;
+    for (const child of layer.removeChildren()) child.destroy();
+    const isRoad = (x: number, y: number) =>
+      x >= 0 && y >= 0 && x < map.width && y < map.height && roads.has(y * map.width + x);
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
-        const water = x >= map.landWidth;
-        const alt = (x + y) % 2 === 0;
-        const mine = owned.has(blockOfTile(map, x, y));
-        const color = water
-          ? alt
-            ? COLORS.water
-            : COLORS.waterAlt
-          : !mine
-            ? alt
-              ? COLORS.landLocked
-              : COLORS.landLockedAlt
-            : alt
-              ? COLORS.land
-              : COLORS.landAlt;
-        this.diamond(g, x, y, 1, 1, color);
-        if (roads.has(y * map.width + x)) {
-          this.diamond(g, x, y, 1, 1, COLORS.road);
-        }
+        let kind: TileKind;
+        if (x >= map.landWidth) kind = 'water';
+        else if (x === map.gate.x && y === map.gate.y) kind = 'gate';
+        else if (isRoad(x, y)) {
+          const h = isRoad(x - 1, y) || isRoad(x + 1, y);
+          const v = isRoad(x, y - 1) || isRoad(x, y + 1);
+          kind = h && !v ? 'roadX' : v && !h ? 'roadY' : 'road';
+        } else if (!owned.has(blockOfTile(map, x, y))) kind = 'locked';
+        else if (x === map.landWidth - 1) kind = 'quay';
+        else kind = 'grass';
+        const list = tiles[kind];
+        const texture = list[tileVariant(x, y) % list.length] ?? list[0];
+        if (!texture) continue;
+        const sprite = new Sprite(texture);
+        const p = gridToScreen(x, y);
+        sprite.position.set(p.x - (TILE_ART_W / 2) * ART_SCALE, p.y);
+        sprite.scale.set(ART_SCALE);
+        layer.addChild(sprite);
       }
     }
-    // Batas lahan milik (garis di tepi blok milik yang berbatasan dengan blok lain).
+    const g = new Graphics();
+    // Batas lahan milik.
     const cols = Math.ceil(map.width / LAND_BLOCK_SIZE);
     for (const b of map.ownedBlocks) {
       const bx = (b % cols) * LAND_BLOCK_SIZE;
@@ -210,14 +239,43 @@ export class YardRenderer {
         g.moveTo(p.x, p.y).lineTo(q.x, q.y).stroke({ width: 2, color: COLORS.blockEdge });
       }
     }
-    // Garis pantai.
-    const top = gridToScreen(map.landWidth, 0);
-    const bottom = gridToScreen(map.landWidth, map.height);
-    g.moveTo(top.x, top.y).lineTo(bottom.x, bottom.y).stroke({ width: 3, color: COLORS.shore });
-    // Gerbang.
-    this.diamond(g, map.gate.x, map.gate.y, 1, 1, COLORS.gate);
-    if (this.groundLayer.isCachedAsTexture) this.groundLayer.updateCacheTexture();
-    else this.groundLayer.cacheAsTexture({ antialias: true });
+    // Dinding dermaga: laut tampak lebih rendah dari daratan.
+    const qa = gridToScreen(map.landWidth, 0);
+    const qb = gridToScreen(map.landWidth, map.height);
+    g.poly([qa.x, qa.y, qb.x, qb.y, qb.x, qb.y + 10, qa.x, qa.y + 10]).fill(0x6f767e);
+    g.moveTo(qa.x, qa.y + 10)
+      .lineTo(qb.x, qb.y + 10)
+      .stroke({ width: 2, color: 0xeaf6ff, alpha: 0.7 });
+    // Potongan diorama di tepi depan peta: tanah berlapis dan laut.
+    const depth = 90;
+    for (let x = 0; x < map.width; x++) {
+      const a = gridToScreen(x, map.height);
+      const b = gridToScreen(x + 1, map.height);
+      const sea = x >= map.landWidth;
+      const bands = sea
+        ? [0x6fb0ea, 0x2e70be, 0x1f5596, 0x163e72]
+        : [0x4c8a30, 0x8a5f3c, 0x7a5233, 0x5b3b24];
+      const stops = [0, 6, 30, 60, depth];
+      for (let i = 0; i < bands.length; i++) {
+        const t0 = stops[i] ?? 0;
+        const t1 = stops[i + 1] ?? depth;
+        g.poly([a.x, a.y + t0, b.x, b.y + t0, b.x, b.y + t1, a.x, a.y + t1]).fill(bands[i] ?? 0);
+      }
+    }
+    for (let y = 0; y < map.height; y++) {
+      const a = gridToScreen(map.width, y);
+      const b = gridToScreen(map.width, y + 1);
+      const bands = [0x5a9ad6, 0x245e9f, 0x1a4b85, 0x123563];
+      const stops = [0, 6, 30, 60, depth];
+      for (let i = 0; i < bands.length; i++) {
+        const t0 = stops[i] ?? 0;
+        const t1 = stops[i + 1] ?? depth;
+        g.poly([a.x, a.y + t0, b.x, b.y + t0, b.x, b.y + t1, a.x, a.y + t1]).fill(bands[i] ?? 0);
+      }
+    }
+    layer.addChild(g);
+    if (layer.isCachedAsTexture) layer.updateCacheTexture();
+    else layer.cacheAsTexture({ resolution: 0.5, scaleMode: 'nearest' });
   }
 
   private drawOverlay(input: RenderInput): void {
@@ -239,75 +297,93 @@ export class YardRenderer {
     }
   }
 
-  private drawBox(g: Graphics, r: Rect, height: number, color: number, alpha: number): void {
-    const [a, b, c, d] = rectCorners(r.x, r.y, r.w, r.h);
-    // Sisi kiri-depan (d→c) dan kanan-depan (c→b), lalu atap.
-    g.poly([d.x, d.y, c.x, c.y, c.x, c.y - height, d.x, d.y - height]).fill({
-      color: shade(color, 0.7),
-      alpha,
-    });
-    g.poly([c.x, c.y, b.x, b.y, b.x, b.y - height, c.x, c.y - height]).fill({
-      color: shade(color, 0.85),
-      alpha,
-    });
-    g.poly([a.x, a.y - height, b.x, b.y - height, c.x, c.y - height, d.x, d.y - height]).fill({
-      color,
-      alpha,
-    });
-  }
-
-  private outline(g: Graphics, r: Rect, height: number, color: number, width: number): void {
-    const [a, b, c, d] = rectCorners(r.x, r.y, r.w, r.h);
-    g.poly([a.x, a.y - height, b.x, b.y - height, c.x, c.y - height, d.x, d.y - height]).stroke({
-      width,
-      color,
-    });
-  }
-
-  private drawShip(g: Graphics, r: Rect, progress: number): void {
-    // Lambung memanjang ke arah laut (sumbu x), tumbuh mengikuti progres.
-    const along = r.w >= r.h;
-    const length = Math.max(1.5, (along ? r.w : r.h) * (0.35 + 0.6 * progress));
-    const beam = Math.max(1, (along ? r.h : r.w) * 0.5);
-    const hull: Rect = along
-      ? { x: r.x + r.w - length - 0.3, y: r.y + (r.h - beam) / 2, w: length, h: beam }
-      : { x: r.x + (r.w - beam) / 2, y: r.y + r.h - length - 0.3, w: beam, h: length };
-    this.drawBox(g, hull, 6 + 14 * progress, COLORS.hull, 1);
-    const deck: Rect = { x: hull.x + 0.2, y: hull.y + 0.15, w: hull.w * 0.3, h: hull.h * 0.7 };
-    if (progress > 0.5) this.drawBox(g, deck, 20 + 14 * progress, COLORS.hullDeck, 1);
-  }
-
+  /** Sprite 3D tiap fasilitas (dipanggang sekali per jenis/ukuran/level/tahap kapal). */
   private drawBuildings(input: RenderInput): void {
-    const g = this.buildings;
-    g.clear();
     const { game } = input;
-    const list = game.facilities
-      .filter((f) => f.locationId === input.locationId && f.id !== input.hiddenFacilityId)
-      .map((f) => ({ f, r: footprint(f) }))
-      .sort((p, q) => p.r.x + p.r.w + p.r.y + p.r.h - (q.r.x + q.r.w + q.r.y + q.r.h));
-    for (const { f, r } of list) {
-      const style = BUILDING_STYLE[f.kind];
+    const seen = new Set<string>();
+    const m = this.markers;
+    m.clear();
+    for (const f of game.facilities) {
+      if (f.locationId !== input.locationId || f.id === input.hiddenFacilityId) continue;
+      seen.add(f.id);
+      const r = footprint(f);
       const building = f.constructionDaysLeft > 0;
-      const height = style.height * (FACILITIES[f.kind].waterfront ? 1 : 0.85 + 0.15 * f.level);
-      this.drawBox(g, r, height, style.color, building ? 0.45 : 1);
-      if (f.kind === 'park') this.drawTrees(g, r);
-      if (building) this.outline(g, r, height, 0xff7a1a, 2);
-      else if (!isConnected(game, f)) this.outline(g, r, height, COLORS.invalid, 2);
-      if (f.id === input.selectedFacilityId) this.outline(g, r, height, COLORS.selection, 3);
       const project = game.projects.find((p) => p.status === 'active' && p.berthId === f.id);
-      if (project) this.drawShip(g, r, projectProgress(project));
+      const baked = this.bank.facility(
+        f.kind,
+        r.w,
+        r.h,
+        f.level,
+        building,
+        project ? shipStage(projectProgress(project)) : null,
+      );
+      const s = this.spritesFor(f);
+      const p = gridToScreen(r.x, r.y);
+      const depth = r.x + r.w + r.y + r.h;
+      applyBaked(s.body, baked);
+      s.body.position.set(p.x, p.y);
+      s.body.zIndex = depth;
+      if (baked.glow) {
+        s.glow.texture = baked.glow;
+        s.glow.anchor.copyFrom(s.body.anchor);
+        s.glow.scale.set(ART_SCALE);
+        s.glow.position.set(p.x, p.y);
+        s.glow.zIndex = depth + 0.01;
+        s.glow.visible = true;
+      } else s.glow.visible = false;
+      const front = gridToScreen(r.x + r.w / 2, r.y + r.h);
+      s.pool.position.set(front.x, front.y);
+      s.pool.scale.set(Math.max(1, (r.w + r.h) / 3));
+      s.pool.visible = !building;
+      if (building) this.outline(m, r, 0xff7a1a, 2);
+      else if (!isConnected(game, f)) this.outline(m, r, COLORS.invalid, 2);
+      if (f.id === input.selectedFacilityId) this.outline(m, r, COLORS.selection, 3);
     }
+    for (const [id, s] of this.facilitySprites) {
+      if (seen.has(id)) continue;
+      s.body.destroy();
+      s.glow.destroy();
+      s.pool.destroy();
+      this.facilitySprites.delete(id);
+    }
+    this.tintKey = -1;
   }
 
-  private drawTrees(g: Graphics, r: Rect): void {
-    for (const [dx, dy] of [
-      [0.5, 0.5],
-      [r.w - 0.5, r.h - 0.5],
-      [0.5, r.h - 0.5],
-    ] as const) {
-      const p = gridToScreen(r.x + dx, r.y + dy);
-      g.circle(p.x, p.y - 10, 8).fill(0x1f7a35);
+  private spritesFor(f: Facility): FacilitySprites {
+    let s = this.facilitySprites.get(f.id);
+    if (!s) {
+      const pool = new Sprite(this.poolTexture ?? undefined);
+      pool.anchor.set(0.5);
+      s = { body: new Sprite(), glow: new Sprite(), pool };
+      this.buildingsLayer.addChild(s.body, s.glow);
+      this.poolsLayer.addChild(pool);
+      this.facilitySprites.set(f.id, s);
     }
+    return s;
+  }
+
+  private outline(g: Graphics, r: Rect, color: number, width: number): void {
+    const [a, b, c, d] = rectCorners(r.x, r.y, r.w, r.h);
+    g.poly([a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y]).stroke({ width, color });
+  }
+
+  /** Gelapkan adegan saat malam; lampu & genangan cahaya tidak ikut digelapkan. */
+  private applyNight(level: number): void {
+    const key = Math.round(level * 48);
+    if (key === this.tintKey) return;
+    this.tintKey = key;
+    const tint = nightTint(level);
+    this.groundLayer.tint = tint;
+    this.overlayLayer.tint = tint;
+    if (this.life) {
+      this.life.actorsLayer.tint = tint;
+      this.life.cranesLayer.tint = tint;
+    }
+    for (const s of this.facilitySprites.values()) s.body.tint = tint;
+    const glow = glowLevel(level);
+    for (const s of this.facilitySprites.values()) s.glow.alpha = glow;
+    this.poolsLayer.alpha = glow * 0.85;
+    this.poolsLayer.visible = glow > 0;
   }
 
   private drawPreview(preview: Preview | null): void {
@@ -398,6 +474,28 @@ export class YardRenderer {
     const after = this.world.toGlobal(before);
     this.world.position.set(this.world.x + center.x - after.x, this.world.y + center.y - after.y);
   }
+}
+
+/** Tekstur genangan cahaya kuning hangat (elips isometrik). */
+function lightPoolTexture(): Texture {
+  const w = 64;
+  const h = 32;
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = (x + 0.5 - w / 2) / (w / 2);
+      const dy = (y + 0.5 - h / 2) / (h / 2);
+      const q = Math.max(0, 1 - Math.hypot(dx, dy));
+      const o = (y * w + x) * 4;
+      data[o] = 255;
+      data[o + 1] = 200;
+      data[o + 2] = 120;
+      data[o + 3] = Math.round(q * q * 150);
+    }
+  }
+  const t = imageTexture(w, h, data);
+  t.source.scaleMode = 'linear';
+  return t;
 }
 
 export { TILE_H, TILE_W };

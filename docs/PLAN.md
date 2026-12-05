@@ -109,6 +109,17 @@ DoD: tester baru menyelesaikan kapal pertama < 15 menit; catatan balancing di `d
 - [x] M5.15 Balancing pass dengan bot + `docs/BALANCING.md`
 - [x] M5.16 Playtest kapal pertama < 15 menit: E2E berwaktu ±2,6 menit di 1x (uji manual oleh pemilik masih disarankan)
 
+## M5.5 – Revisi visual (permintaan pemilik)
+
+Gaya peta pixel-art isometrik 3D orisinal (bukan salinan game lain), diputuskan dari contoh `mockups/pixel-yard-3d.html`.
+
+- [x] V1 Rasterizer sprite 3D (`render/raster.ts`): z-buffer, cahaya per permukaan, bayangan jatuh, oklusi kontak, garis siluet, lapisan lampu malam + test
+- [x] V2 Model semua 36 fasilitas + versi konstruksi, kapal 6 tahap di slipway/dok, jib crane 16 sudut, pekerja/forklift/truk (`render/models.ts`) + test
+- [x] V3 Bank sprite (dipanggang sekali per kunci, skala nearest) dan tekstur petak tanah bertaut rapat
+- [x] V4 Renderer: tanah bertekstur, dinding dermaga, potongan diorama di tepi peta, sprite gedung diurut kedalaman
+- [x] V5 Malam: adegan ditint gelap-biru, jendela/lampu/genangan cahaya tetap menyala + test
+- [x] V6 Uji ulang: `npm run check`, E2E, uji fps 500 objek
+
 ## M6 – Rilis
 DoD: checklist "Deploy tanpa error" (§7.5) lulus 100%; URL produksi bisa dibuka.
 

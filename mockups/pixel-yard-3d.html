@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<title>My Shipyard — contoh gaya pixel 3D</title>
+<style>
+  body { margin: 0; background: #0b1220; color: #d9e2ee; font: 14px system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; border-radius: 8px; box-shadow: 0 8px 30px #0008; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  button { background: #1a2638; color: #d9e2ee; border: 1px solid #3a4a63; border-radius: 4px; padding: 6px 12px; cursor: pointer; font: inherit; }
+  button[aria-pressed="true"] { background: #ff9a1f; color: #0b1220; border-color: #ff9a1f; font-weight: 700; }
+  p { max-width: 920px; margin: 0; color: #9fb0c8; text-align: center; }
+  #ms { color: #6f819b; font-size: 12px; min-width: 110px; }
+</style>
+</head>
+<body>
+<h1 style="margin:0;font-size:20px">Contoh gaya peta: pixel art 3D (orisinal)</h1>
+<div class="bar">
+  <button id="day" aria-pressed="true">Siang</button>
+  <button id="night" aria-pressed="false">Malam</button>
+  <span style="width:12px"></span>
+  <button data-z="2" aria-pressed="true">Zoom 2×</button>
+  <button data-z="3">Zoom 3×</button>
+  <span id="ms"></span>
+</div>
+<canvas id="c" width="460" height="300"></canvas>
+<p>Setiap piksel punya kedalaman (z-buffer), arah permukaan, dan posisi di dunia: sisi bangunan diterangi sesuai arah matahari, benda menjatuhkan bayangan ke tanah, atap, laut, dan sesamanya, lalu tepi siluet diberi garis gelap. Malam hari lampu menerangi sekitarnya. Pulau ditampilkan seperti diorama dengan potongan tanah dan laut.</p>
+<script>
+'use strict';
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height, OX = 230, OY = 46;
+let scale = 2, nightTarget = 0, NIGHT = 0;
+const applyScale = () => { cv.style.width = W * scale + 'px'; cv.style.height = H * scale + 'px'; };
+applyScale();
+document.querySelectorAll('[data-z]').forEach((b) => (b.onclick = () => {
+  scale = +b.dataset.z; applyScale();
+  document.querySelectorAll('[data-z]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+}));
+const dayBtn = document.getElementById('day'), nightBtn = document.getElementById('night');
+dayBtn.onclick = () => { nightTarget = 0; dayBtn.setAttribute('aria-pressed', true); nightBtn.setAttribute('aria-pressed', false); };
+nightBtn.onclick = () => { nightTarget = 1; nightBtn.setAttribute('aria-pressed', true); dayBtn.setAttribute('aria-pressed', false); };
+
+// ------------------------------------------------------------------ buffer
+const img = ctx.createImageData(W, H);
+const BUF = new Uint32Array(img.data.buffer);
+const N = W * H;
+const ZB = new Float32Array(N), WX = new Float32Array(N), WY = new Float32Array(N), WZ = new Float32Array(N);
+const OID = new Uint16Array(N), FL = new Uint8Array(N);
+const SHC = new Float32Array(N), SHD = new Float32Array(N).fill(-1e9); // cache bayangan statis
+
+// Cahaya matahari dari kiri-belakang-atas (satuan dunia: petak; tinggi = piksel/18).
+const LX = -0.5, LY = 0.45, LZ = 1, LN = Math.hypot(LX, LY, LZ);
+const hex = (s) => parseInt(s.slice(1), 16);
+const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const BAYER = [0, 0.5, 0.75, 0.25];
+
+let CUR = 0, DYN = false, EMIT = 0, T = 0;
+const occ = [];
+const lights = [];
+function obj(dyn = false) { CUR++; DYN = dyn; return CUR; }
+
+function pack(r, g, b) {
+  r = r < 0 ? 0 : r > 255 ? 255 : r; g = g < 0 ? 0 : g > 255 ? 255 : g; b = b < 0 ? 0 : b > 255 ? 255 : b;
+  return 0xff000000 | (b << 16) | (g << 8) | r;
+}
+function shadeCol(c, k) {
+  let r = ((c >> 16) & 255) * k, g = ((c >> 8) & 255) * k, b = (c & 255) * k;
+  if (k < 0.75) { const s = 0.75 - k; r -= s * 40; g -= s * 18; b += s * 45; }
+  return pack(r | 0, g | 0, b | 0);
+}
+
+// ------------------------------------------------------------------ rasterizer
+/** Poligon datar di dunia [[X,Y,Zpx],...]; base = warna 0xRRGGBB atau shader(X,Y,Z,x,y). */
+function face(p, base, shader) {
+  const n = p.length, sx = new Array(n), sy = new Array(n);
+  let minY = 1e9, maxY = -1e9, nx = 0, ny = 0, nz = 0;
+  for (let i = 0; i < n; i++) {
+    const a = p[i], b = p[(i + 1) % n];
+    sx[i] = OX + 16 * (a[0] - a[1]); sy[i] = OY + 8 * (a[0] + a[1]) - a[2];
+    if (sy[i] < minY) minY = sy[i]; if (sy[i] > maxY) maxY = sy[i];
+    const za = a[2] / 18, zb = b[2] / 18;
+    nx += (a[1] - b[1]) * (za + zb); ny += (za - zb) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+  if (nx + ny + nz * 0.889 < 0) { nx = -nx; ny = -ny; nz = -nz; }
+  const lit = 0.55 + 0.5 * Math.max(0, (nx * LX + ny * LY + nz * LZ) / LN);
+  // Bidang atribut (X,Y,Z) linear di layar: cari segitiga tak-degenerasi.
+  let j = -1, k = -1, best = 0.5;
+  for (let a = 1; a < n; a++) for (let b = a + 1; b < n; b++) {
+    const ar = Math.abs((sx[a] - sx[0]) * (sy[b] - sy[0]) - (sx[b] - sx[0]) * (sy[a] - sy[0]));
+    if (ar > best) { best = ar; j = a; k = b; }
+  }
+  if (j < 0) return;
+  const det = (sx[j] - sx[0]) * (sy[k] - sy[0]) - (sx[k] - sx[0]) * (sy[j] - sy[0]);
+  const plane = (A0, A1, A2) => {
+    const a = ((A1 - A0) * (sy[k] - sy[0]) - (A2 - A0) * (sy[j] - sy[0])) / det;
+    const b = ((sx[j] - sx[0]) * (A2 - A0) - (sx[k] - sx[0]) * (A1 - A0)) / det;
+    return [a, b, A0 - a * sx[0] - b * sy[0]];
+  };
+  const [xa, xb, xc] = plane(p[0][0], p[j][0], p[k][0]);
+  const [ya, yb, yc] = plane(p[0][1], p[j][1], p[k][1]);
+  const [za, zb, zc] = plane(p[0][2], p[j][2], p[k][2]);
+  const flat = typeof base === 'number' ? shadeCol(base, lit) : 0;
+  const y0 = Math.max(0, Math.floor(minY)), y1 = Math.min(H - 1, Math.ceil(maxY));
+  const xs = [];
+  for (let y = y0; y <= y1; y++) {
+    const cy = y + 0.5; xs.length = 0;
+    for (let i = 0; i < n; i++) {
+      const i2 = (i + 1) % n, ya2 = sy[i], yb2 = sy[i2];
+      if ((ya2 <= cy && yb2 > cy) || (yb2 <= cy && ya2 > cy)) xs.push(sx[i] + ((cy - ya2) / (yb2 - ya2)) * (sx[i2] - sx[i]));
+    }
+    if (xs.length < 2) continue;
+    xs.sort((u, v) => u - v);
+    for (let s = 0; s + 1 < xs.length; s += 2) {
+      const xA = Math.max(0, Math.ceil(xs[s] - 0.5)), xB = Math.min(W - 1, Math.ceil(xs[s + 1] - 0.5) - 1);
+      for (let x = xA; x <= xB; x++) {
+        const cx = x + 0.5;
+        const X = xa * cx + xb * cy + xc, Y = ya * cx + yb * cy + yc, Z = za * cx + zb * cy + zc;
+        const d = X + Y + Z / 16, i = y * W + x;
+        if (d < ZB[i]) continue;
+        let c;
+        if (shader) { EMIT = 0; const col = shader(X, Y, Z, x, y); c = EMIT ? (0xff000000 | ((col & 255) << 16) | (col & 0xff00) | ((col >> 16) & 255)) : shadeCol(col, lit); FL[i] = EMIT; }
+        else { c = flat; FL[i] = 0; }
+        BUF[i] = c; ZB[i] = d; WX[i] = X; WY[i] = Y; WZ[i] = Z; OID[i] = CUR;
+      }
+    }
+  }
+}
+
+function caster(x0, y0, x1, y1, z0, z1) { occ.push({ x0, y0, x1, y1, z0: z0 / 18, z1: z1 / 18, id: CUR, dyn: DYN }); }
+
+/** Balok: hanya sisi atas, +x, +y yang pernah terlihat dari sudut kamera ini. */
+function box(x, y, w, h, z0, z1, col, o = {}) {
+  const top = o.top ?? col, side = o.side;
+  face([[x, y, z1], [x + w, y, z1], [x + w, y + h, z1], [x, y + h, z1]], o.topShader ? null : top, o.topShader);
+  face([[x + w, y, z0], [x + w, y + h, z0], [x + w, y + h, z1], [x + w, y, z1]], side ? null : (o.right ?? col), side && ((X, Y, Z, px, py) => side(Y - y, Z, 'x', px, py)));
+  face([[x, y + h, z0], [x + w, y + h, z0], [x + w, y + h, z1], [x, y + h, z1]], side ? null : (o.left ?? col), side && ((X, Y, Z, px, py) => side(X - x, Z, 'y', px, py)));
+  if (o.cast !== false) caster(x, y, x + w, y + h, z0, z1);
+}
+
+/** Prisma dari poligon cembung di tanah. */
+function prism(pts, z0, z1, col, o = {}) {
+  let cx = 0, cy = 0; for (const p of pts) { cx += p[0]; cy += p[1]; } cx /= pts.length; cy /= pts.length;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    let nx = b[1] - a[1], ny = -(b[0] - a[0]);
+    const mx = (a[0] + b[0]) / 2 - cx, my = (a[1] + b[1]) / 2 - cy;
+    if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
+    if (nx + ny <= 0) continue;
+    face([[a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1], [a[0], a[1], z1]], o.side ? null : col, o.side);
+  }
+  if (!o.noTop) face(pts.map((p) => [p[0], p[1], z1]), o.topShader ? null : (o.top ?? col), o.topShader);
+}
+
+/** Bola berbayang (pohon, asap) dengan dithering 4 tingkat. */
+function sphere(X, Y, Z, r, pal) {
+  const sx = Math.round(OX + 16 * (X - Y)), sy = Math.round(OY + 8 * (X + Y) - Z), d0 = X + Y + Z / 16, R = r / 22;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const q = (dx * dx + dy * dy) / (r * r); if (q > 1) continue;
+    const x = sx + dx, y = sy + dy; if (x < 0 || y < 0 || x >= W || y >= H) continue;
+    const nz = Math.sqrt(1 - q), d = d0 + nz * R * 2.4, i = y * W + x;
+    if (d < ZB[i]) continue;
+    const l = Math.max(0, (-0.55 * dx / r - 0.65 * dy / r + 0.5 * nz) / 0.98);
+    const leaf = hash(x * 3 + 1, y * 5 + 2) * 0.35 - 0.17;
+    let idx = Math.floor((l + leaf) * 3.2 + BAYER[(y & 1) * 2 + (x & 1)]);
+    idx = idx < 0 ? 0 : idx > 3 ? 3 : idx;
+    const c = pal[idx];
+    BUF[i] = 0xff000000 | ((c & 255) << 16) | (c & 0xff00) | ((c >> 16) & 255);
+    ZB[i] = d; WX[i] = X + nz * R * 0.5; WY[i] = Y + nz * R * 0.5; WZ[i] = Z - dy; OID[i] = CUR; FL[i] = 0;
+  }
+}
+
+// ------------------------------------------------------------------ peta
+const MAPN = 14;
+function kindAt(gx, gy) {
+  if (gx >= 11) return 'water';
+  if (gx === 10) return 'sand';
+  if (gy === 5 && gx <= 9) return 'road';
+  if (gx === 3) return 'road';
+  if (gx >= 4 && gx <= 9 && gy >= 6 && gy <= 12) return 'concrete';
+  if (gx <= 2 && gy >= 6 && gy <= 9) return 'concrete';
+  return 'grass';
+}
+const C = {
+  grass: [hex('#5fa63c'), hex('#539634'), hex('#6db748')], conc: [hex('#adb3b9'), hex('#a1a8af'), hex('#b8bec3')], joint: hex('#8d949b'),
+  asph: [hex('#50555e'), hex('#4a4f57')], mark: hex('#f3e3a0'), curb: hex('#c4c8cd'), sand: [hex('#e5d193'), hex('#d8c27f')], wet: hex('#c7ad6c'),
+};
+function groundShader(X, Y, Z, x, y) {
+  const gx = Math.floor(X), gy = Math.floor(Y), fx = X - gx, fy = Y - gy, h = hash(x, y);
+  switch (kindAt(gx, gy)) {
+    case 'grass':
+      if (h > 0.992) return h > 0.996 ? 0xf4e04d : 0xe8637a;
+      return h < 0.18 ? C.grass[1] : h > 0.86 ? C.grass[2] : C.grass[0];
+    case 'concrete':
+      if (fx < 0.045 || fy < 0.045) return C.joint;
+      return h < 0.15 ? C.conc[1] : h > 0.9 ? C.conc[2] : C.conc[0];
+    case 'sand': return X > 10.8 ? C.wet : h < 0.3 ? C.sand[1] : C.sand[0];
+    default: {
+      const row = gy === 5 && gx !== 3, col = gx === 3 && gy !== 5;
+      if (row) { if (fy < 0.06 || fy > 0.94) return C.curb; if (Math.abs(fy - 0.5) < 0.035 && (X * 1.6) % 1 < 0.5) return C.mark; }
+      if (col) { if (fx < 0.06 || fx > 0.94) return C.curb; if (Math.abs(fx - 0.5) < 0.035 && (Y * 1.6) % 1 < 0.5) return C.mark; }
+      return h < 0.25 ? C.asph[1] : C.asph[0];
+    }
+  }
+}
+function waterShader(X, Y, Z, x, y) {
+  const w = Math.sin(X * 7 + Y * 3 + T * 1.6) + Math.sin(Y * 9 - X * 2 - T * 1.1) * 0.6;
+  if (X < 11.16 && Math.sin(Y * 22 + T * 2.2) > 0.1) return 0xeaf6ff;
+  const nearSlip = Y > 8.05 && Y < 10.55 && X < 13.95 && (Y < 8.2 || Y > 10.4) && Math.sin(X * 18 - T * 3) > 0.3;
+  if (nearSlip) return 0xd6ecfb;
+  if (hash(x + Math.floor(T * 5) * 31, y) > 0.997) return 0xffffff;
+  return w > 1.15 ? 0x7dbdf0 : w < -0.95 ? 0x2862aa : 0x3178c4;
+}
+function soilShader(X, Y, Z, x, y) {
+  const top = kindAt(Math.min(13, Math.floor(X)), Math.min(13, Math.floor(Y)));
+  if (Z > -3) return top === 'grass' ? 0x4c8a30 : top === 'sand' ? 0xcdb675 : top === 'road' ? 0x41454c : 0x9aa1a8;
+  const h = hash(x, y);
+  if (h > 0.97) return 0x9a8a78;
+  const band = Math.floor((-Z + Math.sin(X * 3 + Y * 3) * 1.5) / 6);
+  const base = [0x8a5f3c, 0x7a5233, 0x6a462b, 0x5b3b24][Math.min(3, band)];
+  return base;
+}
+function waterSide(X, Y, Z, x, y) {
+  if (Z > -8) return 0x6fb0ea;
+  const k = Math.min(1, (-Z - 8) / 18);
+  const r = 46 - 26 * k, g = 112 - 60 * k, b = 190 - 70 * k;
+  const h = hash(x, y) > 0.985 ? 30 : 0;
+  return ((r + h) << 16) | ((g + h) << 8) | (b + h);
+}
+function bankShader(X, Y, Z, x, y) { return Z > -1.5 ? 0xd8c27f : (Math.floor(Z) & 1) ? 0xb89c62 : 0xa88d55; }
+
+// ------------------------------------------------------------------ objek
+const lit = (u, v) => hash(Math.floor(u * 7) + 11, Math.floor(v) + 3) > 0.38;
+
+function warehouse() {
+  obj();
+  const wall = (u, Z, f) => {
+    if (f === 'y' && u > 0.8 && u < 1.8 && Z < 13) { return (Math.floor(Z) % 2) ? 0x6d7a8c : 0x7f8b9c; }
+    if (f === 'y' && u > 1.22 && u < 1.38 && Z > 14.5 && Z < 16.5) { if (NIGHT > 0.3) { EMIT = 1; return 0xfff3c4; } return 0xe0e4e8; }
+    const s = f === 'y' ? u : u * 1.0;
+    return (Math.floor(s * 12) % 2) ? 0x8ea2b6 : 0x8196ab;
+  };
+  box(0.2, 0.3, 2.6, 3.4, 0, 20, 0x8ea2b6, { side: wall, cast: false });
+  const rib = (X, Y, Z) => ((X * 7) % 1 < 0.22 ? 0x9a3d31 : 0xb94c3d);
+  face([[0.1, 0.2, 20], [2.9, 0.2, 20], [2.9, 2.0, 30], [0.1, 2.0, 30]], null, rib);
+  face([[2.8, 0.3, 20], [2.8, 3.7, 20], [2.8, 2.0, 30]], 0x8196ab);
+  face([[0.1, 2.0, 30], [2.9, 2.0, 30], [2.9, 3.8, 20], [0.1, 3.8, 20]], null, rib);
+  caster(0.2, 0.3, 2.8, 3.7, 0, 27);
+  lights.push({ x: 1.3, y: 3.9, z: 15, r: 1.6, c: [255, 220, 150] });
+}
+
+function office() {
+  obj();
+  const win = (u, Z, f) => {
+    if (f === 'y' && u > 1.0 && u < 1.6 && Z < 9) { if (NIGHT > 0.3) { EMIT = 1; return 0xffe6a0; } return 0x35577f; }
+    const fu = (u * 3.2) % 1, row = Math.floor((Z - 4) / 7), fz = (Z - 4) - row * 7;
+    if (Z > 11 && Z < 38 && fu > 0.18 && fu < 0.78 && fz > 1 && fz < 5) {
+      if (NIGHT > 0.3 && lit(u + (f === 'x' ? 5 : 0), row)) { EMIT = 1; return 0xffd772; }
+      return fz > 4 ? 0x9cc3ee : 0x3d6290;
+    }
+    if (Z > 9.5 && Z < 11) return 0xcdbf9f;
+    return 0xeadfc4;
+  };
+  box(4.2, 0.3, 2.6, 2.6, 0, 40, 0xeadfc4, { side: win, top: 0xa8a49a });
+  obj(); box(4.25, 0.35, 2.5, 0.1, 40, 42.5, 0xd9cdb2); box(4.25, 2.75, 2.5, 0.1, 40, 42.5, 0xd9cdb2); box(6.65, 0.35, 0.1, 2.5, 40, 42.5, 0xd9cdb2);
+  obj(); box(5.5, 0.8, 0.7, 0.55, 40, 46, 0x9aa5b1);
+  obj(); box(4.6, 2.35, 1.6, 0.14, 42, 49, 0x1f6fb2, { side: (u, Z) => { if (Z > 44 && Z < 47 && (u * 10) % 1 < 0.7) { if (NIGHT > 0.3) { EMIT = 1; return 0xffffff; } return 0xf2f2f2; } return 0x1f6fb2; } });
+  lights.push({ x: 5.3, y: 3.1, z: 6, r: 1.5, c: [255, 225, 160] });
+}
+
+function containers() {
+  const cols = [0xc0392b, 0x1f6fb2, 0x2e9e5b, 0xe0a526, 0x8e44ad];
+  const spots = [[0.2, 6.2, 0, 0], [1.05, 6.2, 0, 1], [1.9, 6.2, 0, 2], [0.2, 6.2, 9, 2], [1.05, 6.2, 9, 3], [0.2, 8.0, 0, 3], [1.05, 8.0, 0, 0], [0.2, 8.0, 9, 4]];
+  for (const [x, y, z, c] of spots) {
+    obj();
+    const base = cols[c];
+    const dark = shadeCol(base, 0.82), r = dark & 255, g = (dark >> 8) & 255, b = (dark >> 16) & 255, darkRgb = (r << 16) | (g << 8) | b;
+    box(x, y, 0.75, 1.6, z, z + 9, base, { side: (u, Z, f) => {
+      if (f === 'x') return (Math.floor(u * 14) % 2) ? darkRgb : base;
+      return (u > 0.36 && u < 0.39) || Z > z + 8 || Z < z + 0.8 ? darkRgb : (Math.floor(u * 10) % 2 ? base : darkRgb);
+    } });
+  }
+}
+
+function slipwayAndShip(t) {
+  obj();
+  box(6.0, 8.2, 7.8, 2.2, -16, 1, 0xa9afb6, { topShader: (X, Y, Z, x, y) => {
+    if (Math.abs(Y - 8.75) < 0.05 || Math.abs(Y - 9.85) < 0.05) return 0x5c6168;
+    if (Y < 8.27 || Y > 10.33) return 0xf2c12e;
+    return hash(x, y) < 0.2 ? 0x9ea4ab : 0xaeb4ba;
+  }, side: (u, Z) => (Z < -6 ? 0x7f868e : 0x9aa0a7) });
+  // Balok penyangga lunas.
+  obj(); for (let x = 7.0; x < 10.8; x += 0.7) box(x, 9.12, 0.25, 0.36, 1, 4, 0x8a5a35);
+  // Lambung berlapis: makin ke bawah makin ramping.
+  const hull = (i) => [[6.5 + i, 8.55 + i], [10.5, 8.55 + i], [11.85 - 2.4 * i, 9.3], [10.5, 10.05 - i], [6.5 + i, 10.05 - i]];
+  obj();
+  prism(hull(0.24), 4, 8, 0xa63a2c, { noTop: true });
+  prism(hull(0.11), 8, 12, 0xb8412f, { noTop: true });
+  prism(hull(0.03), 12, 14, 0x23262c, { noTop: true });
+  prism(hull(0), 14, 22, 0x3d5a80, { topShader: (X, Y, Z, x, y) => {
+    const e = Math.min(Y - 8.55, 10.05 - Y);
+    if (e < 0.06) return 0x2c4466;
+    return ((X * 10) % 1 < 0.08) ? 0x667a64 : 0x7b8f78;
+  } });
+  caster(6.5, 8.55, 10.5, 10.05, 4, 22); caster(10.5, 8.85, 11.4, 9.75, 4, 22);
+  obj(); box(8.0, 8.95, 0.8, 0.7, 22, 24.5, 0x4f7a5a); box(9.1, 8.95, 0.8, 0.7, 22, 24.5, 0x4f7a5a);
+  // Anjungan.
+  obj();
+  const bridgeWin = (u, Z, f) => {
+    const fu = (u * (f === 'x' ? 6 : 5)) % 1;
+    if (((Z > 27 && Z < 30) || (Z > 31.5 && Z < 34.5)) && fu > 0.15 && fu < 0.8) {
+      if (NIGHT > 0.3 && hash(Math.floor(u * 6) + (f === 'x' ? 40 : 0), Math.floor(Z / 4)) > 0.3) { EMIT = 1; return 0xffe28a; }
+      return 0x22384f;
+    }
+    return 0xe9eef3;
+  };
+  box(6.55, 8.75, 1.0, 1.1, 22, 36, 0xe9eef3, { side: bridgeWin });
+  box(6.45, 8.65, 1.25, 1.3, 36, 38, 0xf4f7fa);
+  obj(); box(6.8, 9.05, 0.38, 0.45, 38, 48, 0xcf3b30, { side: (u, Z) => (Z > 45 ? 0x1f2228 : Z > 41 && Z < 42.5 ? 0xf2f2f2 : 0xcf3b30), top: 0x1f2228 });
+  obj(); box(7.55, 9.27, 0.06, 0.06, 38, 54, 0x2a2e36);
+  lights.push({ x: 7.6, y: 9.3, z: 54, r: 0.8, c: [255, 90, 90] });
+  // Asap cerobong.
+  for (let i = 0; i < 4; i++) {
+    const k = (t * 0.35 + i / 4) % 1;
+    obj(true); DYN = true;
+    sphere(7.0 + k * 0.4, 9.25 - k * 0.9, 50 + k * 22, Math.round(2 + k * 3), [0x8c939c, 0xaab0b8, 0xc8cdd3, 0xe2e6ea]);
+  }
+  // Pengelas di geladak.
+  worker(9.55, 9.6, 0xff8a1f, 0xffd23f, 22);
+  if (Math.floor(t * 9) % 3 !== 0) {
+    obj(true);
+    box(9.45, 9.55, 0.05, 0.05, 23, 24, 0xfff7b0, { cast: false, side: () => { EMIT = 1; return 0xfff7c0; }, topShader: () => { EMIT = 1; return 0xffffff; } });
+    lights.push({ x: 9.45, y: 9.6, z: 24, r: 1.1, c: [170, 200, 255], dayToo: 0.5 });
+  }
+}
+
+function gantry(t) {
+  const Y = 0xf2b705;
+  obj();
+  for (const [x, y] of [[5.4, 7.4], [5.4, 11.0], [10.4, 7.4], [10.4, 11.0]]) { box(x, y, 0.22, 0.22, 3, 66, Y); box(x - 0.14, y - 0.06, 0.5, 0.34, 0, 3, 0x3b3f46); }
+  box(5.4, 7.4, 5.22, 0.22, 62, 68, Y); box(5.4, 11.0, 5.22, 0.22, 62, 68, Y);
+  box(5.4, 7.62, 0.22, 3.38, 62, 68, Y); box(10.4, 7.62, 0.22, 3.38, 62, 68, Y);
+  obj(); box(5.0, 7.45, 6.0, 0.12, 0, 0.8, 0x5c6168, { cast: false }); box(5.0, 11.05, 6.0, 0.12, 0, 0.8, 0x5c6168, { cast: false });
+  obj();
+  box(5.66, 10.45, 0.5, 0.5, 54, 62, 0xe6c200, { side: (u, Z, f) => (f === 'x' && Z > 57 && Z < 61 && u > 0.08 && u < 0.42 ? (NIGHT > 0.3 ? (EMIT = 1, 0xffe08a) : 0x2b4a6a) : 0xe6c200) });
+  const k = (Math.sin(t * 0.5) + 1) / 2, tx = 6.1 + k * 3.4, zb = 30 + Math.sin(t * 1.2) * 6;
+  obj(true);
+  box(tx, 7.35, 0.7, 3.92, 68, 72, 0xdfe3e8);
+  box(tx + 0.32, 9.17, 0.05, 0.05, zb + 8, 68, 0x22252b, { cast: false });
+  box(tx - 0.05, 8.8, 0.8, 0.8, zb, zb + 8, 0x6f8096, { side: (u, Z) => (Z < zb + 3 ? 0xa63a2c : Z > zb + 7 ? 0x55667d : 0x6f8096) });
+  for (const [x, y] of [[5.42, 7.42], [10.42, 11.02]]) { obj(); box(x, y, 0.12, 0.12, 68, 70, 0xff4040, { cast: false, side: () => { EMIT = NIGHT > 0.3 ? 1 : 0; return 0xff4a4a; }, topShader: () => { EMIT = NIGHT > 0.3 ? 1 : 0; return 0xff6a6a; } }); lights.push({ x, y, z: 69, r: 0.6, c: [255, 70, 70] }); }
+}
+
+function tree(x, y, big) {
+  obj();
+  box(x - 0.05, y - 0.05, 0.1, 0.1, 0, big ? 8 : 6, 0x6b4423);
+  const r = big ? 7 : 5, z = big ? 15 : 11;
+  sphere(x, y, z, r, [0x2b6328, 0x3c8732, 0x56a745, 0x7ec95b]);
+  caster(x - 0.28, y - 0.28, x + 0.28, y + 0.28, z - r, z + r);
+}
+function bush(x, y) { obj(); sphere(x, y, 3, 3, [0x2b6328, 0x3c8732, 0x56a745, 0x7ec95b]); caster(x - 0.1, y - 0.1, x + 0.1, y + 0.1, 0, 6); }
+
+function lamp(x, y) {
+  obj();
+  box(x, y, 0.06, 0.06, 0, 22, 0x3a3f48);
+  box(x, y, 0.32, 0.06, 21, 22.2, 0x3a3f48, { cast: false });
+  box(x + 0.22, y, 0.12, 0.08, 19.6, 21, 0xfff0b0, { cast: false, side: () => { EMIT = NIGHT > 0.3 ? 1 : 0; return 0xfff3c4; } });
+  lights.push({ x: x + 0.28, y: y + 0.04, z: 19, r: 2.1, c: [255, 214, 140] });
+}
+
+function worker(x, y, vest, helmet, z = 0) {
+  obj(true);
+  box(x, y, 0.1, 0.1, z, z + 3, 0x2a3442);
+  box(x - 0.01, y - 0.01, 0.12, 0.12, z + 3, z + 6.5, vest);
+  box(x + 0.01, y + 0.01, 0.08, 0.08, z + 6.5, z + 8.3, 0xf1c27d);
+  box(x - 0.005, y - 0.005, 0.11, 0.11, z + 8.3, z + 9.4, helmet);
+}
+
+function truck(t, phase, color) {
+  const tt = (t * 0.07 + phase) % 2, k = tt < 1 ? tt : 2 - tt, dir = tt < 1 ? 1 : -1;
+  const x = 0.2 + k * 8.2, y = dir > 0 ? 5.56 : 5.14;
+  obj(true);
+  box(x + 0.05, y + 0.04, 1.4, 0.22, 0.4, 2, 0x22252b);
+  const cabX = dir > 0 ? x + 1.12 : x;
+  const bodyX = dir > 0 ? x : x + 0.38;
+  box(bodyX, y, 1.08, 0.3, 2, 10, 0xe6ebf1, { side: (u, Z) => (Z > 6 && Z < 7.5 ? color : 0xe6ebf1) });
+  box(cabX, y, 0.34, 0.3, 2, 9.5, color, { side: (u, Z, f) => (f === 'x' && dir > 0 && Z > 6 && Z < 8.6 && u > 0.04 && u < 0.26 ? 0x1d2c3e : Z < 3.5 ? 0x2a2e36 : color) });
+  const hx = dir > 0 ? cabX + 0.34 : cabX;
+  lights.push({ x: hx + dir * 0.4, y: y + 0.15, z: 3, r: 1.2, c: [255, 240, 200] });
+}
+
+function forklift(t) {
+  const k = (Math.sin(t * 0.45) + 1) / 2, y = 6.2 + k * 5.2;
+  obj(true);
+  box(3.32, y, 0.36, 0.42, 1, 5.5, 0xf2c12e);
+  box(3.34, y + 0.06, 0.32, 0.26, 5.5, 9.5, 0x2a2e36, { top: 0x3a3f48 });
+  box(3.36, y + 0.42, 0.3, 0.06, 0.5, 12, 0x3a3f48);
+  box(3.38, y + 0.48, 0.26, 0.34, 2, 6, 0xa26b3c);
+  box(3.3, y + 0.04, 0.4, 0.36, 0, 1.2, 0x22252b, { cast: false });
+}
+
+function tug(t) {
+  const k = (Math.sin(t * 0.18) + 1) / 2, y = 0.8 + k * 5.0, bob = Math.sin(t * 2) * 0.8;
+  const pts = [[12.25, y], [12.95, y], [13.05, y + 0.6], [12.6, y + 1.05], [12.15, y + 0.6]];
+  obj(true);
+  prism(pts, -9 + bob, -3 + bob, 0xc0392b, { top: 0x8a6a4a });
+  box(12.38, y + 0.1, 0.45, 0.45, -3 + bob, 4 + bob, 0xf4f7fa, { side: (u, Z) => (Z > 0 + bob && Z < 2.5 + bob && (u * 6) % 1 > 0.3 ? (NIGHT > 0.3 ? (EMIT = 1, 0xffe08a) : 0x22384f) : 0xf4f7fa) });
+  box(12.52, y + 0.22, 0.14, 0.14, 4 + bob, 8 + bob, 0x23262c);
+}
+
+// ------------------------------------------------------------------ bayangan
+function inShadow(X, Y, zu, id, list) {
+  for (let n = 0; n < list.length; n++) {
+    const o = list[n];
+    if (o.id === id || o.z1 <= zu || o.x0 >= X || o.y1 <= Y) continue;
+    let t0 = 1e-4, t1 = 1e9, a, b;
+    a = (o.x1 - X) / LX; b = (o.x0 - X) / LX; if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) continue;
+    a = (o.y0 - Y) / LY; b = (o.y1 - Y) / LY; if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) continue;
+    a = (o.z0 - zu) / LZ; b = (o.z1 - zu) / LZ; if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) continue;
+    return true;
+  }
+  return false;
+}
+function contactAO(X, Y, Z, id, list) {
+  const zu = Z / 18;
+  for (let n = 0; n < list.length; n++) {
+    const o = list[n];
+    if (o.id === id || Math.abs(o.z0 - zu) > 0.06) continue;
+    if (X > o.x0 - 0.14 && X < o.x1 + 0.14 && Y > o.y0 - 0.14 && Y < o.y1 + 0.14 && !(X > o.x0 && X < o.x1 && Y > o.y0 && Y < o.y1)) return 0.8;
+  }
+  return 1;
+}
+
+// ------------------------------------------------------------------ frame
+const msEl = document.getElementById('ms');
+let last = 0, avg = 0;
+function scene(t) {
+  // Tanah (diorama) dan laut.
+  obj();
+  face([[0, 0, 0], [11, 0, 0], [11, MAPN, 0], [0, MAPN, 0]], null, groundShader);
+  face([[0, MAPN, -30], [11, MAPN, -30], [11, MAPN, 0], [0, MAPN, 0]], null, soilShader);
+  face([[11, 0, -6], [11, MAPN, -6], [11, MAPN, 0], [11, 0, 0]], null, bankShader);
+  obj();
+  face([[11, 0, -6], [MAPN, 0, -6], [MAPN, MAPN, -6], [11, MAPN, -6]], null, waterShader);
+  face([[11, MAPN, -30], [MAPN, MAPN, -30], [MAPN, MAPN, -6], [11, MAPN, -6]], null, waterSide);
+  face([[MAPN, 0, -30], [MAPN, MAPN, -30], [MAPN, MAPN, -6], [MAPN, 0, -6]], null, waterSide);
+
+  warehouse(); office(); containers();
+  for (const [x, y, b] of [[0.5, 4.5, 1], [7.6, 1.2, 1], [8.7, 0.6, 0], [8.6, 2.6, 1], [7.5, 3.6, 0], [9.4, 3.9, 0], [0.7, 10.8, 1], [1.8, 12.1, 1], [0.6, 13.2, 0], [2.3, 13.4, 0], [5.0, 13.5, 1], [7.6, 13.5, 0], [9.2, 13.3, 1]]) tree(x, y, b);
+  for (const [x, y] of [[4.4, 4.4], [5.0, 4.5], [5.6, 4.4], [2.5, 10.4], [2.5, 11.0]]) bush(x, y);
+  for (const [x, y] of [[2.62, 4.55], [6.6, 4.55], [2.62, 9.9], [9.6, 7.1], [4.4, 12.3]]) lamp(x, y);
+  slipwayAndShip(t);
+  gantry(t);
+  truck(t, 0, 0xd94b4b); truck(t, 1.05, 0x2d86d1);
+  forklift(t);
+  tug(t);
+  const w = (s, a, b) => a + ((Math.sin(t * 0.7 + s) + 1) / 2) * (b - a);
+  worker(w(1, 4.4, 5.1), 7.0, 0xff8a1f, 0xffd23f);
+  worker(8.2, w(2, 11.0, 11.6), 0x1f6fb2, 0xffffff);
+  worker(w(3, 8.4, 9.6), 7.05, 0xff8a1f, 0xffffff);
+  worker(4.6, w(4, 9.2, 10.3), 0x2e9e5b, 0xffd23f);
+  worker(w(5, 1.0, 2.4), 9.85, 0xff8a1f, 0xffd23f);
+}
+
+let staticList = null;
+function frame(ms) {
+  const t0 = performance.now();
+  T = ms / 1000;
+  const dt = Math.min(0.1, T - last); last = T;
+  NIGHT += Math.sign(nightTarget - NIGHT) * Math.min(Math.abs(nightTarget - NIGHT), dt * 1.2);
+  ZB.fill(-1e9); occ.length = 0; lights.length = 0; CUR = 0;
+  scene(T);
+  if (!staticList) staticList = occ.filter((o) => !o.dyn);
+  const dynList = occ.filter((o) => o.dyn);
+
+  const nk = NIGHT;
+  const skyTop = [169 - 159 * nk, 212 - 194 * nk, 238 - 200 * nk], skyBot = [230 - 206 * nk, 242 - 206 * nk, 248 - 185 * nk];
+  for (let y = 0; y < H; y++) {
+    const f = y / H;
+    const sky = pack((skyTop[0] + (skyBot[0] - skyTop[0]) * f) | 0, (skyTop[1] + (skyBot[1] - skyTop[1]) * f) | 0, (skyTop[2] + (skyBot[2] - skyTop[2]) * f) | 0);
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x, d = ZB[i];
+      if (d < -1e8) { BUF[i] = sky; continue; }
+      let c = BUF[i], r = c & 255, g = (c >> 8) & 255, b = (c >> 16) & 255;
+      if (!FL[i]) {
+        const X = WX[i], Y = WY[i], Z = WZ[i], id = OID[i];
+        let m;
+        if (SHD[i] === d) m = SHC[i];
+        else { m = inShadow(X, Y, Z / 18, id, staticList) ? 0.6 : contactAO(X, Y, Z, id, staticList); SHC[i] = m; SHD[i] = d; }
+        if (m === 1 || m === 0.8) { if (inShadow(X, Y, Z / 18, id, dynList)) m = 0.6; }
+        if (m < 1) { const s = 1 - m; r = r * m - s * 18; g = g * m - s * 4; b = b * m + s * 38; }
+        // Garis siluet: piksel lebih dekat dari tetangganya.
+        if ((x > 0 && d - ZB[i - 1] > 0.5) || (x < W - 1 && d - ZB[i + 1] > 0.5) || (y > 0 && d - ZB[i - W] > 0.5) || (y < H - 1 && d - ZB[i + W] > 0.5)) { r *= 0.62; g *= 0.62; b *= 0.7; }
+        if (nk > 0) {
+          r *= 1 - 0.74 * nk; g *= 1 - 0.68 * nk; b *= 1 - 0.5 * nk;
+          for (let n = 0; n < lights.length; n++) {
+            const L = lights[n];
+            const dx = X - L.x, dy = Y - L.y, dz = (Z - L.z) / 18, q = Math.sqrt(dx * dx + dy * dy + dz * dz) / L.r;
+            if (q >= 1) continue;
+            const f2 = (1 - q) * (1 - q) * nk * 1.1;
+            r += L.c[0] * f2; g += L.c[1] * f2; b += L.c[2] * f2;
+          }
+        }
+      }
+      BUF[i] = pack(r | 0, g | 0, b | 0);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  avg = avg * 0.9 + (performance.now() - t0) * 0.1;
+  msEl.textContent = `render ${avg.toFixed(1)} ms/frame`;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

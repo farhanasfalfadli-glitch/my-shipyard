@@ -1,5 +1,4 @@
-import { Container, Graphics, Sprite, type Renderer, type Texture } from 'pixi.js';
-import { FACILITIES } from '../data/facilities';
+import { Container, Graphics, Sprite } from 'pixi.js';
 import {
   footprint,
   isOperational,
@@ -13,38 +12,36 @@ import {
   DAY_NIGHT_SECONDS,
   lifeTargets,
   nightLevel,
-  NIGHT_MAX_ALPHA,
   RAIN_DROPS,
   VEHICLE_SPEED,
   WORKER_SPEED,
   type LifeTargets,
 } from './lifeModel';
-import { BUILDING_STYLE } from './palette';
+import { CRANE_TOWER_Z, type ActorModel } from './models';
+import { ART_SCALE, JIB_FRAMES, type BakedSprite, type SpriteBank } from './sprites';
 
 /**
- * "Hidup di peta" (brief §3.1): pekerja & kendaraan bergerak di jaringan jalan, crane berayun,
- * siklus siang-malam, dan cuaca. Murni visual: hanya MEMBACA state; acak memakai Math.random
- * karena tidak memengaruhi simulasi.
+ * "Hidup di peta" (brief §3.1): pekerja & kendaraan bergerak di jaringan jalan, jib crane
+ * berputar, siklus siang-malam, dan cuaca. Murni visual: hanya MEMBACA state; acak memakai
+ * Math.random karena tidak memengaruhi simulasi.
  */
 
-type ActorKind = 'worker' | 'forklift' | 'truck';
-
 interface Actor {
-  kind: ActorKind;
+  kind: ActorModel;
   sprite: Sprite;
   from: number;
   to: number;
   prev: number;
   t: number;
   speed: number;
+  key: string;
 }
 
 interface Crane {
-  x: number;
-  y: number;
-  height: number;
+  kind: 'crane50' | 'crane200';
+  sprite: Sprite;
   phase: number;
-  reach: number;
+  frame: number;
 }
 
 interface Drop {
@@ -53,44 +50,41 @@ interface Drop {
   speed: number;
 }
 
+/** Tempelkan sprite panggangan: titik lokal (0,0,0) jatuh tepat di posisi sprite. */
+export function applyBaked(sprite: Sprite, baked: BakedSprite, flip = false): void {
+  sprite.texture = baked.texture;
+  sprite.anchor.set(baked.originX / baked.texture.width, baked.originY / baked.texture.height);
+  sprite.scale.set(flip ? -ART_SCALE : ART_SCALE, ART_SCALE);
+}
+
 export class YardLife {
   readonly actorsLayer = new Container();
-  readonly cranesLayer = new Graphics();
-  readonly lightsLayer = new Graphics();
-  /** Lapisan layar (tidak ikut zoom): gelap malam, tint panas, hujan. */
+  readonly cranesLayer = new Container();
+  /** Lapisan layar (tidak ikut zoom): tint panas dan hujan. */
   readonly screenLayer = new Graphics();
 
   private actors: Actor[] = [];
-  private textures: Record<ActorKind, Texture>;
   private map: YardMap | null = null;
   private roads: number[] = [];
   private roadSet = new Set<number>();
   private roadKey = '';
   private targets: LifeTargets = { workers: 0, vehicles: 0 };
   private cranes: Crane[] = [];
-  private lights: { x: number; y: number }[] = [];
+  private craneKey = '';
   private storm = false;
   private heat = false;
   private drops: Drop[] = [];
   private seconds = DAY_NIGHT_SECONDS * 0.25;
-  private lastNight = -1;
 
-  constructor(renderer: Renderer) {
-    this.textures = {
-      worker: renderer.generateTexture(
-        new Graphics().circle(3, 3, 3).fill(0xffb000).rect(2, 6, 2, 4).fill(0x2f4b6e),
-      ),
-      forklift: renderer.generateTexture(
-        new Graphics().rect(0, 2, 9, 6).fill(0xffd23f).rect(9, 0, 2, 8).fill(0x555555),
-      ),
-      truck: renderer.generateTexture(
-        new Graphics().rect(0, 0, 14, 7).fill(0x9fb3cc).rect(14, 2, 5, 5).fill(0xd94b4b),
-      ),
-    };
-  }
+  constructor(private readonly bank: SpriteBank) {}
 
   get movingCount(): number {
     return this.actors.length;
+  }
+
+  /** Tingkat malam saat ini 0..1. */
+  get night(): number {
+    return nightLevel(this.seconds);
   }
 
   /** Sinkronkan target dari state terbaru (dipanggil tiap render). */
@@ -109,28 +103,31 @@ export class YardLife {
       game.pendingEvent?.id === 'stormSeason' ||
       game.modifiers.some((m) => m.source === 'stormSeason');
     this.heat = game.modifiers.some((m) => m.source === 'heatwave');
+    this.syncCranes(game, locationId);
+  }
 
+  private syncCranes(game: GameState, locationId: LocationId): void {
+    const list = game.facilities.filter(
+      (f) =>
+        f.locationId === locationId &&
+        (f.kind === 'crane50' || f.kind === 'crane200') &&
+        f.constructionDaysLeft === 0 &&
+        isOperational(game, f),
+    );
+    const key = list.map((f) => `${f.id}@${String(f.x)},${String(f.y)}`).join('|');
+    if (key === this.craneKey) return;
+    this.craneKey = key;
+    for (const c of this.cranes) c.sprite.destroy();
     this.cranes = [];
-    this.lights = [];
-    for (const f of game.facilities) {
-      if (f.locationId !== locationId || f.constructionDaysLeft > 0) continue;
+    for (const f of list) {
+      if (f.kind !== 'crane50' && f.kind !== 'crane200') continue;
       const r = footprint(f);
-      const style = BUILDING_STYLE[f.kind];
-      const height = style.height * (FACILITIES[f.kind].waterfront ? 1 : 0.85 + 0.15 * f.level);
       const top = gridToScreen(r.x + r.w / 2, r.y + r.h / 2);
-      if ((f.kind === 'crane50' || f.kind === 'crane200') && isOperational(game, f)) {
-        this.cranes.push({
-          x: top.x,
-          y: top.y - height,
-          height,
-          phase: (f.x * 7 + f.y * 13) % 10,
-          reach: f.kind === 'crane200' ? 70 : 48,
-        });
-      } else if (height >= 16) {
-        this.lights.push({ x: top.x, y: top.y - height });
-      }
+      const sprite = new Sprite();
+      sprite.position.set(top.x, top.y - CRANE_TOWER_Z[f.kind] * ART_SCALE);
+      this.cranesLayer.addChild(sprite);
+      this.cranes.push({ kind: f.kind, sprite, phase: (f.x * 7 + f.y * 13) % 10, frame: -1 });
     }
-    this.lastNight = -1;
   }
 
   /** Satu frame animasi; `dt` dalam detik nyata, `screen` = ukuran kanvas. */
@@ -138,7 +135,7 @@ export class YardLife {
     this.seconds += dt;
     this.reconcileActors();
     for (const a of this.actors) this.step(a, dt);
-    this.drawCranes();
+    this.updateCranes();
     this.drawSky(screen, dt);
   }
 
@@ -146,12 +143,11 @@ export class YardLife {
 
   private reconcileActors(): void {
     const want = this.roads.length === 0 ? { workers: 0, vehicles: 0 } : this.targets;
-    const count = (kind: 'worker' | 'vehicle') =>
-      this.actors.filter((a) => (kind === 'worker') === (a.kind === 'worker')).length;
-    let workers = count('worker');
-    let vehicles = count('vehicle');
+    const isWorker = (a: Actor) => a.kind === 'worker' || a.kind === 'workerB';
+    let workers = this.actors.filter(isWorker).length;
+    let vehicles = this.actors.length - workers;
     while (workers < want.workers) {
-      this.spawn('worker');
+      this.spawn(Math.random() < 0.6 ? 'worker' : 'workerB');
       workers++;
     }
     while (vehicles < want.vehicles) {
@@ -162,13 +158,13 @@ export class YardLife {
       let dropWorkers = workers - want.workers;
       let dropVehicles = vehicles - want.vehicles;
       this.actors = this.actors.filter((a) => {
-        const isWorker = a.kind === 'worker';
-        if (isWorker && dropWorkers > 0) {
+        const w = isWorker(a);
+        if (w && dropWorkers > 0) {
           dropWorkers--;
           a.sprite.destroy();
           return false;
         }
-        if (!isWorker && dropVehicles > 0) {
+        if (!w && dropVehicles > 0) {
           dropVehicles--;
           a.sprite.destroy();
           return false;
@@ -178,10 +174,10 @@ export class YardLife {
     }
   }
 
-  private spawn(kind: ActorKind): void {
-    const sprite = new Sprite(this.textures[kind]);
-    sprite.anchor.set(0.5, 1);
+  private spawn(kind: ActorModel): void {
+    const sprite = new Sprite();
     this.actorsLayer.addChild(sprite);
+    const walker = kind === 'worker' || kind === 'workerB';
     const actor: Actor = {
       kind,
       sprite,
@@ -189,7 +185,8 @@ export class YardLife {
       to: 0,
       prev: -1,
       t: 0,
-      speed: kind === 'worker' ? WORKER_SPEED * (0.7 + Math.random() * 0.6) : VEHICLE_SPEED,
+      speed: walker ? WORKER_SPEED * (0.7 + Math.random() * 0.6) : VEHICLE_SPEED,
+      key: '',
     };
     this.placeRandomly(actor);
     this.actors.push(actor);
@@ -232,44 +229,43 @@ export class YardLife {
     const fy = Math.floor(a.from / map.width) + 0.5;
     const tx = (a.to % map.width) + 0.5;
     const ty = Math.floor(a.to / map.width) + 0.5;
-    // Pekerja berjalan di tepi jalan, kendaraan di tengah.
-    const offset = a.kind === 'worker' ? 0.28 : 0;
-    const p = gridToScreen(fx + (tx - fx) * a.t + offset, fy + (ty - fy) * a.t - offset);
+    const walker = a.kind === 'worker' || a.kind === 'workerB';
+    // Pekerja di trotoar, kendaraan di lajur kiri sesuai arah.
+    const lane = walker ? 0.34 : 0.18;
+    const dx = Math.sign(tx - fx);
+    const dy = Math.sign(ty - fy);
+    const ox = walker ? lane : dy * lane;
+    const oy = walker ? -lane : -dx * lane;
+    const p = gridToScreen(fx + (tx - fx) * a.t + ox, fy + (ty - fy) * a.t + oy);
     a.sprite.position.set(p.x, p.y);
-    a.sprite.scale.x = tx < fx || ty > fy ? -1 : 1;
+    // Menuju +x/+y = menghadap kamera; -x/-y = membelakangi. +y dan -y = cermin.
+    const back = dx < 0 || dy < 0;
+    const flip = dy !== 0;
+    const frame = walker ? Math.floor(this.seconds * 4 + a.from) % 2 : 0;
+    const key = `${back ? 'b' : 'f'}${flip ? 'm' : ''}${String(frame)}`;
+    if (key !== a.key) {
+      a.key = key;
+      applyBaked(a.sprite, this.bank.actor(a.kind, back, frame), flip);
+    }
   }
 
   // ---------------------------------------------------------------- crane & langit
 
-  private drawCranes(): void {
-    const g = this.cranesLayer;
-    g.clear();
+  private updateCranes(): void {
     for (const c of this.cranes) {
-      // Boom berputar pelan bolak-balik, blok naik-turun di ujung kabel.
-      const angle = Math.sin(this.seconds * 0.35 + c.phase) * 1.2;
-      const tipX = c.x + Math.cos(angle) * c.reach;
-      const tipY = c.y - 6 + Math.sin(angle) * c.reach * 0.5;
-      const cable = 18 + Math.sin(this.seconds * 0.9 + c.phase) * 12;
-      g.moveTo(c.x, c.y)
-        .lineTo(tipX, tipY)
-        .stroke({ width: 3, color: 0xffb000 })
-        .moveTo(tipX, tipY)
-        .lineTo(tipX, tipY + cable)
-        .stroke({ width: 1, color: 0x222222 })
-        .rect(tipX - 5, tipY + cable, 10, 6)
-        .fill(0x8a96a8);
+      // Jib berputar pelan bolak-balik.
+      const angle = Math.PI * 0.75 + Math.sin(this.seconds * 0.22 + c.phase) * 1.6;
+      const frame = Math.round((angle / (Math.PI * 2)) * JIB_FRAMES);
+      if (frame !== c.frame) {
+        c.frame = frame;
+        applyBaked(c.sprite, this.bank.jib(c.kind, frame));
+      }
     }
   }
 
   private drawSky(screen: { width: number; height: number }, dt: number): void {
-    const night = nightLevel(this.seconds);
     const g = this.screenLayer;
     g.clear();
-    if (night > 0.01)
-      g.rect(0, 0, screen.width, screen.height).fill({
-        color: 0x050b1a,
-        alpha: night * NIGHT_MAX_ALPHA,
-      });
     if (this.heat) g.rect(0, 0, screen.width, screen.height).fill({ color: 0xff8a3d, alpha: 0.08 });
     if (this.storm) {
       g.rect(0, 0, screen.width, screen.height).fill({ color: 0x1a2433, alpha: 0.18 });
@@ -280,18 +276,6 @@ export class YardLife {
       g.stroke({ width: 1, color: 0x9fc6ff, alpha: 0.55 });
     } else if (this.drops.length > 0) {
       this.drops = [];
-    }
-
-    // Lampu gedung menyala saat gelap (digambar ulang hanya bila tingkat malam berubah).
-    const lit = night > 0.45 ? Math.round(night * 10) : 0;
-    if (lit !== this.lastNight) {
-      this.lastNight = lit;
-      const l = this.lightsLayer;
-      l.clear();
-      if (lit > 0) {
-        for (const p of this.lights)
-          l.circle(p.x, p.y + 4, 3).fill({ color: 0xffe08a, alpha: lit / 10 });
-      }
     }
   }
 
@@ -314,6 +298,7 @@ export class YardLife {
   }
 
   destroy(): void {
-    for (const t of Object.values(this.textures)) t.destroy(true);
+    this.actors = [];
+    this.cranes = [];
   }
 }

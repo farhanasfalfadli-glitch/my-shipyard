@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<title>My Shipyard — contoh gaya pixel art</title>
+<style>
+  body { margin: 0; background: #0b1220; color: #d9e2ee; font: 14px system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; border: 2px solid #1f2b40; border-radius: 6px; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  button { background: #1a2638; color: #d9e2ee; border: 1px solid #3a4a63; border-radius: 4px; padding: 6px 12px; cursor: pointer; font: inherit; }
+  button[aria-pressed="true"] { background: #ff9a1f; color: #0b1220; border-color: #ff9a1f; font-weight: 700; }
+  p { max-width: 900px; margin: 0; color: #9fb0c8; text-align: center; }
+</style>
+</head>
+<body>
+<h1 style="margin:0;font-size:20px">Contoh gaya peta: pixel art isometrik (orisinal)</h1>
+<div class="bar">
+  <button id="day" aria-pressed="true">Siang</button>
+  <button id="night" aria-pressed="false">Malam</button>
+  <span style="width:16px"></span>
+  <button data-z="2">Zoom 2×</button>
+  <button data-z="3" aria-pressed="true">Zoom 3×</button>
+  <button data-z="4">Zoom 4×</button>
+</div>
+<canvas id="c" width="420" height="250"></canvas>
+<p>Semua digambar lewat kode per piksel (tanpa berkas gambar luar) lalu diperbesar tanpa penghalusan. Isi: gudang seng, kantor, tumpukan kontainer, slipway dengan kapal dalam pembangunan, gantry crane, jalan bermarka, pohon, lampu jalan, truk, forklift, pekerja berhelm, laut beranimasi.</p>
+<script>
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+let scale = 3, night = false;
+function applyScale() { cv.style.width = W * scale + 'px'; cv.style.height = H * scale + 'px'; }
+applyScale();
+document.querySelectorAll('[data-z]').forEach((b) => b.onclick = () => {
+  scale = +b.dataset.z; applyScale();
+  document.querySelectorAll('[data-z]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+});
+const dayBtn = document.getElementById('day'), nightBtn = document.getElementById('night');
+dayBtn.onclick = () => { night = false; dayBtn.setAttribute('aria-pressed', true); nightBtn.setAttribute('aria-pressed', false); };
+nightBtn.onclick = () => { night = true; nightBtn.setAttribute('aria-pressed', true); dayBtn.setAttribute('aria-pressed', false); };
+
+// ------------------------------------------------------------ primitif piksel
+const OX = 205, OY = 28;
+const iso = (gx, gy) => ({ x: OX + (gx - gy) * 16, y: OY + (gx + gy) * 8 });
+const up = (p, h) => ({ x: p.x, y: p.y - h });
+const add = (p, dx, dy) => ({ x: p.x + dx, y: p.y + dy });
+let target = ctx;
+function px(x, y, c) { target.fillStyle = c; target.fillRect(Math.round(x), Math.round(y), 1, 1); }
+function rect(x, y, w, h, c) { target.fillStyle = c; target.fillRect(Math.round(x), Math.round(y), w, h); }
+/** Isi poligon konveks per baris (tepi tajam, tanpa anti-alias). */
+function poly(pts, c) {
+  target.fillStyle = c;
+  const ys = pts.map((p) => p.y);
+  const y0 = Math.floor(Math.min(...ys)), y1 = Math.ceil(Math.max(...ys));
+  for (let y = y0; y < y1; y++) {
+    const sy = y + 0.5; let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      if ((a.y <= sy && b.y > sy) || (b.y <= sy && a.y > sy)) {
+        const x = a.x + ((sy - a.y) / (b.y - a.y)) * (b.x - a.x);
+        lo = Math.min(lo, x); hi = Math.max(hi, x);
+      }
+    }
+    if (hi > lo) target.fillRect(Math.round(lo), y, Math.round(hi) - Math.round(lo), 1);
+  }
+}
+function line(a, b, c) {
+  let x0 = Math.round(a.x), y0 = Math.round(a.y); const x1 = Math.round(b.x), y1 = Math.round(b.y);
+  const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy;
+  for (;;) { px(x0, y0, c); if (x0 === x1 && y0 === y1) break; const e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } }
+}
+const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) >>> 0) / 4294967296; };
+
+// ------------------------------------------------------------ palet
+const P = {
+  grass: ['#5aa13a', '#4f9233', '#68b444', '#3f7d2a'],
+  concrete: ['#a7aeb5', '#9aa1a9', '#b4bac0'],
+  asphalt: ['#4a4f58', '#444851'], mark: '#f2e6a0',
+  sand: ['#e3cf8f', '#d6bf7c'],
+  water: ['#2f78c4', '#2a6db3', '#4b93d8', '#8cc4f0'],
+  outline: '#1b1f2a', shadow: '#000',
+};
+
+// Prisma isometrik: footprint (gx,gy,w,h) setinggi hp piksel. Mengembalikan sudut atas untuk detail.
+function prism(gx, gy, w, h, hp, top, left, right, opts = {}) {
+  const t = iso(gx, gy), r = iso(gx + w, gy), b = iso(gx + w, gy + h), l = iso(gx, gy + h);
+  poly([l, b, up(b, hp), up(l, hp)], left);
+  poly([b, r, up(r, hp), up(b, hp)], right);
+  poly([up(t, hp), up(r, hp), up(b, hp), up(l, hp)], top);
+  if (opts.outline !== false) {
+    const o = P.outline;
+    line(up(t, hp), up(r, hp), o); line(up(r, hp), up(b, hp), o); line(up(b, hp), up(l, hp), o); line(up(l, hp), up(t, hp), o);
+    line(l, b, o); line(b, r, o); line(l, up(l, hp), o); line(r, up(r, hp), o); line(b, up(b, hp), o);
+  }
+  return { t, r, b, l, hp };
+}
+// Titik pada sisi kiri (l→b) / kanan (b→r): u = piksel horizontal dari awal sisi, v = tinggi.
+const onLeft = (s, u, v) => ({ x: s.l.x + u, y: s.l.y + u / 2 - v });
+const onRight = (s, u, v) => ({ x: s.b.x + u, y: s.b.y - u / 2 - v });
+
+const lights = []; // jendela/lampu yang menyala saat malam
+function windowsGrid(s, face, cols, rows, opts) {
+  const len = face === 'left' ? s.b.x - s.l.x : s.r.x - s.b.x;
+  const at = face === 'left' ? onLeft : onRight;
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const u = Math.round(((col + 0.5) * len) / cols) - 1;
+      const v = opts.base + row * opts.step;
+      const p = at(s, u, v);
+      const lit = hash(col * 7 + row, face === 'left' ? 3 : 9) > 0.35;
+      rect(p.x, p.y - 3, 2, 3, opts.glass);
+      px(p.x, p.y - 3, opts.shine);
+      if (lit) lights.push({ x: Math.round(p.x), y: Math.round(p.y) - 3, w: 2, h: 3, c: '#ffd76a' });
+    }
+  }
+}
+
+// ------------------------------------------------------------ tata letak peta (14×14)
+const N = 14;
+const groundAt = (gx, gy) => {
+  if (gx >= 11) return 'water';
+  if (gx === 10) return 'sand';
+  if (gy === 5 && gx <= 9) return 'road';
+  if (gx === 3 && gy !== 5) return 'road';
+  if (gx >= 4 && gx <= 9 && gy >= 6 && gy <= 12) return 'concrete';
+  if (gx <= 2 && gy >= 6 && gy <= 9) return 'concrete';
+  return 'grass';
+};
+
+function drawTile(gx, gy, time) {
+  const kind = groundAt(gx, gy);
+  const t = iso(gx, gy);
+  const diamond = [t, add(t, 16, 8), add(t, 0, 16), add(t, -16, 8)];
+  const base = { grass: P.grass[0], concrete: P.concrete[0], road: P.asphalt[0], sand: P.sand[0], water: P.water[0] }[kind];
+  poly(diamond, base);
+  // Tekstur per piksel di dalam belah ketupat.
+  for (let i = 0; i < 14; i++) {
+    const r = hash(gx * 31 + i, gy * 17 + i);
+    const yy = Math.floor(hash(i, gx + gy * 13) * 14) + 1;
+    const half = yy < 8 ? yy * 2 : (16 - yy) * 2;
+    const xx = Math.round((r - 0.5) * (half - 2));
+    const x = t.x + xx, y = t.y + yy;
+    if (kind === 'grass') px(x, y, r > 0.5 ? P.grass[2] : P.grass[3]);
+    else if (kind === 'concrete') px(x, y, r > 0.5 ? P.concrete[1] : P.concrete[2]);
+    else if (kind === 'sand') px(x, y, P.sand[1]);
+    else if (kind === 'road') px(x, y, P.asphalt[1]);
+  }
+  if (kind === 'grass' && hash(gx, gy) > 0.6) { px(t.x - 4, t.y + 9, '#e85d75'); px(t.x + 5, t.y + 6, '#f4e04d'); }
+  if (kind === 'concrete') { line(add(t, -16, 8), t, P.concrete[1]); }
+  if (kind === 'road') {
+    // Marka putus-putus di tengah jalan.
+    if (gy === 5) { if (gx % 2 === 0) { line(add(t, -6, 5), add(t, -2, 7), P.mark); } }
+    else { if (gy % 2 === 0) { line(add(t, 2, 7), add(t, 6, 5), P.mark); } }
+  }
+  if (kind === 'water') {
+    for (let i = 0; i < 4; i++) {
+      const phase = (time * 0.8 + hash(gx, gy + i) * 6) % 6;
+      const yy = 3 + i * 3, xx = Math.round(-8 + hash(gy, gx + i) * 14 + phase);
+      if (Math.abs(xx) < 12 - Math.abs(yy - 8)) { px(t.x + xx, t.y + yy, P.water[2]); px(t.x + xx + 1, t.y + yy, P.water[2]); }
+    }
+    if (gx === 11) for (let i = 0; i < 3; i++) { const f = Math.floor(time * 2 + i) % 3; px(t.x - 12 + i * 3, t.y + 7 + f % 2, P.water[3]); }
+  }
+}
+
+// ------------------------------------------------------------ objek
+function warehouse() {
+  const s = prism(0, 0, 3, 4, 20, '#c9ced6', '#7e8fa6', '#95a6bc');
+  // Dinding seng: garis vertikal tiap 2 piksel.
+  for (let u = 1; u < s.b.x - s.l.x; u += 2) line(onLeft(s, u, 1), onLeft(s, u, 19), '#6f8098');
+  for (let u = 1; u < s.r.x - s.b.x; u += 2) line(onRight(s, u, 1), onRight(s, u, 19), '#8597ae');
+  // Atap pelana: bubungan di tengah sisi panjang.
+  const mid1 = up({ x: (s.t.x + s.l.x) / 2, y: (s.t.y + s.l.y) / 2 }, 20), mid2 = up({ x: (s.r.x + s.b.x) / 2, y: (s.r.y + s.b.y) / 2 }, 20);
+  poly([up(s.l, 20), up(s.b, 20), add(mid2, 0, -6), add(mid1, 0, -6)], '#b04a3c');
+  poly([add(mid1, 0, -6), add(mid2, 0, -6), up(s.r, 20), up(s.t, 20)], '#d0604f');
+  line(add(mid1, 0, -6), add(mid2, 0, -6), '#7a2e25');
+  // Pintu gulung besar di sisi kanan.
+  const d = onRight(s, 8, 0);
+  for (let i = 0; i < 12; i++) line(add(d, 0, -i), add(d, 10, -i - 5), i % 2 ? '#5d6b7f' : '#4d596b');
+  lights.push({ x: d.x + 3, y: d.y - 15, w: 2, h: 2, c: '#fff3c4' });
+}
+function office() {
+  const s = prism(4, 0, 3, 3, 34, '#d7dde4', '#e9dcc0', '#f6ead0');
+  windowsGrid(s, 'left', 6, 4, { base: 6, step: 7, glass: '#4b6f99', shine: '#9cc3ee' });
+  windowsGrid(s, 'right', 6, 4, { base: 6, step: 7, glass: '#5a80ab', shine: '#b5d5f5' });
+  // Unit AC & papan nama di atap.
+  const top = up(iso(5.2, 0.8), 34);
+  prism(5.1, 0.7, 0.7, 0.6, 4, '#9aa5b1', '#7a8592', '#8d98a5');
+  const sign = up(iso(4.2, 2.6), 36);
+  rect(sign.x - 1, sign.y - 7, 14, 6, '#1f6fb2'); rect(sign.x, sign.y - 6, 12, 1, '#ffffff'); rect(sign.x, sign.y - 4, 8, 1, '#ffd23f');
+  void top;
+}
+function containers() {
+  const colors = [['#c0392b', '#962d22', '#d9533f'], ['#1f6fb2', '#185a92', '#2d86d1'], ['#2e9e5b', '#257f49', '#3dbb6f'], ['#e0a526', '#b68419', '#f1bb3c']];
+  const spots = [[0.2, 6.2, 0], [1.2, 6.2, 1], [0.2, 6.2, 2, 1], [0.2, 8.0, 3], [1.2, 8.0, 0], [1.2, 6.2, 3, 1]];
+  for (const [gx, gy, c, level = 0] of spots) {
+    const [topC, leftC, rightC] = colors[c];
+    const s = prism(gx, gy, 0.8, 1.6, 8, rightC, leftC, topC);
+    for (let i = 0; i < 2; i++) void i;
+    if (level) { /* tumpukan kedua digambar di atas */ }
+    for (let u = 2; u < s.b.x - s.l.x; u += 2) line(onLeft(s, u, 1), onLeft(s, u, 7), leftC === '#962d22' ? '#7d241b' : '#00000033');
+  }
+  // Lapis kedua.
+  for (const [gx, gy, c] of [[0.2, 6.2, 2], [1.2, 6.2, 3]]) {
+    const [topC, leftC, rightC] = colors[c];
+    const t = iso(gx, gy), r = iso(gx + 0.8, gy), b = iso(gx + 0.8, gy + 1.6), l = iso(gx, gy + 1.6);
+    const h0 = 8, h1 = 16, o = P.outline;
+    poly([up(l, h0), up(b, h0), up(b, h1), up(l, h1)], leftC);
+    poly([up(b, h0), up(r, h0), up(r, h1), up(b, h1)], rightC);
+    poly([up(t, h1), up(r, h1), up(b, h1), up(l, h1)], topC);
+    line(up(t, h1), up(r, h1), o); line(up(r, h1), up(b, h1), o); line(up(b, h1), up(l, h1), o); line(up(l, h1), up(t, h1), o);
+    line(up(l, h0), up(l, h1), o); line(up(b, h0), up(b, h1), o); line(up(r, h0), up(r, h1), o);
+  }
+}
+function slipwayAndShip(time) {
+  // Landasan beton miring ke laut + rel.
+  const s = prism(6, 8, 6, 2.4, 3, '#b9bfc6', '#8d949c', '#a3aab2');
+  line(up(iso(6, 8.8), 3), up(iso(12, 8.8), 3), '#6d737b');
+  line(up(iso(6, 9.6), 3), up(iso(12, 9.6), 3), '#6d737b');
+  void s;
+  // Balok penyangga.
+  for (let gx = 6.6; gx < 10.6; gx += 0.8) prism(gx, 8.8, 0.3, 0.8, 6, '#8a5a35', '#6e4628', '#7d5030');
+  // Lambung: bawah merah antifouling, atas abu, garis air hitam.
+  const hull = prism(6.4, 8.4, 4.6, 1.6, 12, '#7d8794', '#a33a2c', '#bd4636', { outline: true });
+  line(onLeft(hull, 0, 7), onLeft(hull, hull.b.x - hull.l.x, 7), '#2a2e36');
+  line(onRight(hull, 0, 7), onRight(hull, hull.r.x - hull.b.x, 7), '#2a2e36');
+  const deck = { ...hull };
+  for (let u = 0; u < hull.b.x - hull.l.x; u++) line(onLeft(deck, u, 8), onLeft(deck, u, 11), '#8f99a6');
+  for (let u = 0; u < hull.r.x - hull.b.x; u++) line(onRight(deck, u, 8), onRight(deck, u, 11), '#a3adb9');
+  // Haluan runcing ke laut.
+  poly([up(iso(11, 8.4), 12), up(iso(11.7, 9.2), 9), up(iso(11, 10), 12)], '#7d8794');
+  poly([iso(11, 10), up(iso(11.7, 9.2), 0), up(iso(11.7, 9.2), 9), up(iso(11, 10), 12)], '#bd4636');
+  // Anjungan putih di buritan + cerobong.
+  const bridge = { t: up(iso(6.6, 8.6), 12), r: up(iso(7.8, 8.6), 12), b: up(iso(7.8, 9.8), 12), l: up(iso(6.6, 9.8), 12) };
+  const bh = 16;
+  poly([bridge.l, bridge.b, up(bridge.b, bh), up(bridge.l, bh)], '#dfe5ec');
+  poly([bridge.b, bridge.r, up(bridge.r, bh), up(bridge.b, bh)], '#f4f7fa');
+  poly([up(bridge.t, bh), up(bridge.r, bh), up(bridge.b, bh), up(bridge.l, bh)], '#c9d1da');
+  const bs = { l: bridge.l, b: bridge.b, r: bridge.r };
+  windowsGrid(bs, 'right', 4, 2, { base: 6, step: 6, glass: '#24384f', shine: '#6f9cc8' });
+  windowsGrid(bs, 'left', 3, 2, { base: 6, step: 6, glass: '#24384f', shine: '#6f9cc8' });
+  const f = up(iso(7.1, 9.1), 12 + bh);
+  rect(f.x - 2, f.y - 8, 5, 8, '#d9453a'); rect(f.x - 2, f.y - 8, 5, 2, '#20242c');
+  // Asap tipis dari cerobong (animasi).
+  for (let i = 0; i < 3; i++) { const k = (time * 3 + i * 4) % 12; px(f.x + 1 + k / 3, f.y - 10 - k, '#c8cdd4'); }
+  // Percikan las di geladak (animasi).
+  if (Math.floor(time * 8) % 3 === 0) { const w = up(iso(9.4, 9.2), 12); px(w.x, w.y, '#fff7b0'); px(w.x + 1, w.y - 1, '#ffd23f'); lights.push({ x: w.x - 1, y: w.y - 2, w: 3, h: 3, c: '#fff7b0' }); }
+}
+function gantry(time) {
+  const Y = '#f2b705', Yd = '#b88a00', o = P.outline, Hc = 62;
+  const legs = [[5.6, 7.4], [5.6, 11.0], [10.2, 7.4], [10.2, 11.0]].map(([x, y]) => iso(x, y));
+  for (const p of legs) { rect(p.x - 1, p.y - Hc, 3, Hc, Y); rect(p.x + 1, p.y - Hc, 1, Hc, Yd); px(p.x - 1, p.y, o); }
+  // Balok samping & balok utama.
+  const tA = up(legs[0], Hc), tB = up(legs[1], Hc), tC = up(legs[2], Hc), tD = up(legs[3], Hc);
+  for (const [a, b] of [[tA, tB], [tC, tD], [tA, tC], [tB, tD]]) { line(a, b, Yd); line(add(a, 0, -1), add(b, 0, -1), Y); line(add(a, 0, -2), add(b, 0, -2), Y); }
+  // Rangka silang.
+  line(add(tA, 0, 4), add(tC, 0, -2), Yd); line(add(tB, 0, 4), add(tD, 0, -2), Yd);
+  // Troli bergerak bolak-balik di balok utama + kabel + blok lambung.
+  const k = (Math.sin(time * 0.6) + 1) / 2;
+  const mid = (a, b) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+  const tr = mid({ x: (tA.x + tB.x) / 2, y: (tA.y + tB.y) / 2 }, { x: (tC.x + tD.x) / 2, y: (tC.y + tD.y) / 2 });
+  rect(tr.x - 3, tr.y - 4, 7, 4, '#e0e4ea'); rect(tr.x - 3, tr.y - 4, 7, 1, o);
+  const drop = 22 + Math.sin(time * 1.3) * 6;
+  line(tr, add(tr, 0, drop), '#2a2e36');
+  rect(tr.x - 5, tr.y + drop, 11, 6, '#9aa4b0'); rect(tr.x - 5, tr.y + drop, 11, 1, '#c6ced8'); rect(tr.x - 5, tr.y + drop + 5, 11, 1, o);
+  lights.push({ x: tA.x - 1, y: tA.y - 4, w: 2, h: 2, c: '#ff5c5c' }, { x: tD.x - 1, y: tD.y - 4, w: 2, h: 2, c: '#ff5c5c' });
+}
+function tree(gx, gy) {
+  const p = iso(gx, gy);
+  rect(p.x, p.y - 6, 2, 6, '#6b4423');
+  const c = [[0, -12, 6], [-3, -9, 4], [3, -9, 4]];
+  for (const [dx, dy, r] of c) for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r) px(p.x + 1 + dx + x, p.y + dy + y, y < -r / 3 && x < 0 ? '#5fb04a' : '#3e8a33');
+  px(p.x - 1, p.y - 15, '#86cf63');
+}
+function lamp(gx, gy) {
+  const p = iso(gx, gy);
+  rect(p.x, p.y - 16, 1, 16, '#3a3f48'); rect(p.x, p.y - 17, 4, 1, '#3a3f48'); rect(p.x + 3, p.y - 16, 2, 1, '#e8e8e8');
+  lights.push({ x: p.x + 2, y: p.y - 16, w: 4, h: 2, c: '#fff0a8', glow: true });
+}
+function truck(time, offset) {
+  const tt = ((time * 0.55 + offset) % 2);
+  const k = tt < 1 ? tt : 2 - tt; const dir = tt < 1 ? 1 : -1;
+  const gx = 0.3 + k * 9, gy = dir > 0 ? 5.55 : 5.15;
+  const body = prism(gx, gy, 1.2, 0.35, 6, '#e6ebf1', '#b7c2cf', '#cfd8e2');
+  const cabX = dir > 0 ? gx + 1.2 : gx - 0.45;
+  prism(cabX, gy, 0.45, 0.35, 7, '#d94b4b', '#a83232', '#c43d3d');
+  lights.push({ x: Math.round(iso(dir > 0 ? cabX + 0.45 : cabX, gy + 0.35).x), y: Math.round(iso(cabX, gy).y) - 1, w: 2, h: 1, c: '#fff9d0', glow: true });
+  void body;
+}
+function forklift(time) {
+  const k = (Math.sin(time * 0.9) + 1) / 2;
+  const gx = 1.0 + k * 1.8, gy = 9.6;
+  prism(gx, gy, 0.5, 0.4, 5, '#f2c12e', '#c99a12', '#dfae1c');
+  const m = up(iso(gx + 0.55, gy + 0.2), 0); rect(m.x, m.y - 10, 1, 10, '#3a3f48');
+  prism(gx + 0.6, gy - 0.05, 0.4, 0.5, 4, '#a26b3c', '#7c4f2a', '#8f5c33');
+}
+function worker(gx, gy, time, seed) {
+  const k = (Math.sin(time * 1.4 + seed) + 1) / 2;
+  const p = iso(gx + k * 0.9, gy + (1 - k) * 0.4);
+  const step = Math.floor(time * 6 + seed) % 2;
+  rect(p.x, p.y - 5, 2, 3, seed % 2 ? '#ff8a1f' : '#1f6fb2'); // rompi/baju kerja
+  rect(p.x, p.y - 7, 2, 2, '#f1c27d');                         // wajah
+  rect(p.x, p.y - 8, 2, 1, seed % 3 ? '#ffd23f' : '#ffffff');  // helm
+  px(p.x + step, p.y - 2, '#2a2e36'); px(p.x + 1 - step, p.y - 1, '#2a2e36');
+}
+
+// ------------------------------------------------------------ bayangan
+const shadowCanvas = document.createElement('canvas'); shadowCanvas.width = W; shadowCanvas.height = H;
+const sctx = shadowCanvas.getContext('2d');
+function shadowOf(gx, gy, w, h, hp) {
+  const s = hp * 0.45;
+  const t = iso(gx, gy), r = iso(gx + w, gy), b = iso(gx + w, gy + h), l = iso(gx, gy + h);
+  const sh = (p) => add(p, s, s * 0.5);
+  poly([r, sh(r), sh(b), b], P.shadow); poly([sh(t), sh(r), sh(b), sh(l)], P.shadow); poly([b, sh(b), sh(l), l], P.shadow);
+}
+
+// ------------------------------------------------------------ frame
+function frame(ms) {
+  const time = ms / 1000;
+  lights.length = 0;
+  target = ctx;
+  ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, H);
+  for (let gy = 0; gy < N; gy++) for (let gx = 0; gx < N; gx++) drawTile(gx, gy, time);
+
+  target = sctx; sctx.clearRect(0, 0, W, H);
+  shadowOf(0, 0, 3, 4, 20); shadowOf(4, 0, 3, 3, 34); shadowOf(0.2, 6.2, 1.8, 3.4, 12); shadowOf(6.4, 8.4, 4.6, 1.6, 20);
+  ctx.globalAlpha = 0.22; ctx.drawImage(shadowCanvas, 0, 0); ctx.globalAlpha = 1;
+  target = ctx;
+
+  // Urutan gambar belakang → depan.
+  tree(0.5, 4.3); tree(7.6, 1.2); tree(8.6, 3.2); tree(9.3, 0.6); tree(2.2, 11.5); tree(0.8, 12.6); tree(2.4, 13.4);
+  warehouse(); office();
+  lamp(2.6, 4.7); lamp(6.6, 4.7); lamp(2.6, 9.0);
+  truck(time, 0); truck(time, 1.1);
+  containers(); forklift(time);
+  slipwayAndShip(time);
+  worker(4.4, 7.0, time, 1); worker(5.0, 11.4, time, 2); worker(8.0, 11.2, time, 3); worker(4.6, 9.6, time, 4); worker(9.0, 7.0, time, 5);
+  gantry(time);
+
+  if (night) {
+    ctx.fillStyle = 'rgba(10, 18, 52, 0.62)'; ctx.fillRect(0, 0, W, H);
+    for (const l of lights) {
+      if (l.glow) { ctx.fillStyle = 'rgba(255, 226, 140, 0.18)'; ctx.fillRect(l.x - 3, l.y - 2, l.w + 6, l.h + 8); }
+      ctx.fillStyle = l.c; ctx.fillRect(l.x, l.y, l.w, l.h);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
