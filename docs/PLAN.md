@@ -127,5 +127,5 @@ DoD: checklist "Deploy tanpa error" (§7.5) lulus 100%; URL produksi bisa dibuka
 - [x] M6.2 Meta tag (OG/Twitter), favicon, halaman 404, judul
 - [x] M6.3 Pemeriksaan WCAG AA (axe, 12 layar) & navigasi keyboard (E2E)
 - [x] M6.4 `wrangler.jsonc` + wrangler devDependency + README (`wrangler deploy --dry-run` OK)
-- [ ] M6.5 Jalankan checklist §7.5 (lokal, Lighthouse, lintas browser)
+- [x] M6.5 Checklist §7.5 (2026-12-06): `npm ci` bersih + `check` (170 tes, 0 warning); E2E 10/10; preview 1 tahun game di 10x (48 dtk, 12 kejadian) → simpan → muat identik → ganti bahasa, 0 error/warning console; tanpa `console.log`/`any`/`@ts-ignore`/TODO/secret; test migrasi lulus; bundle awal ±140 KB gzip; Lighthouse desktop 100/100/100/100; Chromium, Edge (lokal), Firefox & WebKit (CI run 47654921138) lulus
 - [ ] M6.6 Pemilik: `npx wrangler login` & deploy (instruksi diberikan), smoke test di URL produksi
