@@ -16,7 +16,8 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
-    "deploy": "npm run check && wrangler deploy"
+    "deploy": "npm run check && wrangler deploy",
+    "capture:title": "node scripts/capture-title.mjs"
   },
   "dependencies": {
     "immer": "^11.2.14",

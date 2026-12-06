@@ -41,6 +41,7 @@ npm run dev        # http://localhost:5173
 | `npm run e2e` | Uji end-to-end Playwright (termasuk aksesibilitas WCAG AA & fps) |
 | `npm run preview` | Menjalankan hasil build |
 | `npm run deploy` | `check` lalu `wrangler deploy` (butuh login Cloudflare) |
+| `npm run capture:title` | Perbarui gambar diam latar judul (`public/title-yard.jpg`) dari build terbaru |
 
 ## Deploy (Cloudflare Workers Static Assets)
 

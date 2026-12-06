@@ -79,6 +79,8 @@ export class YardRenderer {
   private fittedLocation: string | null = null;
   private lastInput: RenderInput | null = null;
   private panning: { start: Point; origin: Point; moved: boolean; button: number } | null = null;
+  /** Batas gelap malam 0..1 (layar judul memakai senja, bukan malam pekat). */
+  private maxNight = 1;
 
   constructor(private readonly callbacks: RendererCallbacks) {}
 
@@ -116,7 +118,7 @@ export class YardRenderer {
     let frames = 0;
     this.app.ticker.add((ticker) => {
       life.update(Math.min(0.1, ticker.deltaMS / 1000), this.app.screen);
-      this.applyNight(life.night);
+      this.applyNight(Math.min(life.night, this.maxNight));
       // Jumlah objek bergerak untuk uji performa E2E (diperbarui ±2× per detik).
       if (++frames % 30 === 0) host.dataset['moving'] = String(life.movingCount);
     });
@@ -148,11 +150,22 @@ export class YardRenderer {
     this.centerOn(width / 2, height / 2, Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, fit)));
   }
 
-  centerOn(gx: number, gy: number, zoom = 0.75): void {
+  /** Batasi frame rate (layar judul tidak perlu 60 fps). */
+  setMaxFps(fps: number): void {
+    if (this.ready) this.app.ticker.maxFPS = fps;
+  }
+
+  setMaxNight(level: number): void {
+    this.maxNight = level;
+  }
+
+  /** Taruh petak (gx,gy) di titik layar `anchorX` (0 = kiri, 1 = kanan) secara horizontal. */
+  centerOn(gx: number, gy: number, zoom = 0.75, anchorX = 0.5): void {
+    if (!this.ready) return;
     const p = gridToScreen(gx, gy);
     this.world.scale.set(zoom);
     this.world.position.set(
-      this.app.screen.width / 2 - p.x * zoom,
+      this.app.screen.width * anchorX - p.x * zoom,
       this.app.screen.height / 2 - p.y * zoom,
     );
   }

@@ -25,3 +25,26 @@ test('layar judul tampil, bahasa bisa diganti, tanpa error console', async ({ pa
 
   expect(errors).toEqual([]);
 });
+
+test('menu judul: galangan hidup di latar & "Lanjutkan" memuat simpanan terakhir', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.getByTestId('title-backdrop')).toHaveAttribute('data-ready', 'true', {
+    timeout: 20_000,
+  });
+  await expect(page.getByRole('button', { name: /Lanjutkan/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Game Baru' }).click();
+  await page.getByRole('button', { name: 'Mulai' }).click();
+  await page.getByRole('button', { name: 'Simpan', exact: true }).click();
+  const dialog = page.getByTestId('save-dialog');
+  await dialog.getByRole('button', { name: 'Simpan di sini — Slot 1' }).click();
+  await dialog.getByRole('button', { name: 'Tutup' }).click();
+  await page.getByRole('button', { name: 'Menu utama' }).click();
+
+  const resume = page.getByRole('button', { name: /Lanjutkan/ });
+  await expect(resume).toContainText('Nusantara Shipyard');
+  await resume.click();
+  await expect(page.getByTestId('date')).toHaveText('1 Jan 2027');
+});
