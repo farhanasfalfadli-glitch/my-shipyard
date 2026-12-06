@@ -15,7 +15,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "e2e": "playwright test",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run build"
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build",
+    "deploy": "npm run check && wrangler deploy"
   },
   "dependencies": {
     "immer": "^11.2.14",
@@ -26,6 +27,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
@@ -43,6 +45,7 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
     "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.0"
   }
 }

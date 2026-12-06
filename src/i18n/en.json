@@ -749,5 +749,8 @@
   "glossary.repair.collision": "Repairing hull structure damaged by a collision or grounding.",
   "glossary.repair.classSurvey": "Periodic inspection by the classification society to keep the ship certified.",
   "topbar.mute": "Mute sound",
-  "topbar.unmute": "Unmute sound"
+  "topbar.unmute": "Unmute sound",
+  "notFound.title": "Page not found",
+  "notFound.body": "This address isn't part of our shipyard. The link may be mistyped or moved.",
+  "notFound.back": "Back to My Shipyard"
 }

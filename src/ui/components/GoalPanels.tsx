@@ -146,7 +146,7 @@ export function AchievementsPanel({
           return (
             <li
               key={a.id}
-              className={`rounded border p-2 text-sm ${got ? 'border-sea-500/60 bg-navy-900' : 'border-navy-700 opacity-70'}`}
+              className={`rounded border p-2 text-sm ${got ? 'border-sea-500/60 bg-navy-900' : 'border-dashed border-navy-700'}`}
               data-testid="achievement"
             >
               <p className={`font-semibold ${got ? 'text-sea-500' : 'text-steel-300'}`}>

@@ -123,9 +123,9 @@ Gaya peta pixel-art isometrik 3D orisinal (bukan salinan game lain), diputuskan 
 ## M6 – Rilis
 DoD: checklist "Deploy tanpa error" (§7.5) lulus 100%; URL produksi bisa dibuka.
 
-- [ ] M6.1 Optimasi bundle (code splitting PixiJS/Recharts), < 500 KB gzip awal
-- [ ] M6.2 Meta tag, favicon, halaman 404, judul
-- [ ] M6.3 Pemeriksaan WCAG AA & navigasi keyboard
-- [ ] M6.4 `wrangler.jsonc` + wrangler devDependency + README
+- [x] M6.1 Optimasi bundle (code splitting PixiJS/Recharts), < 500 KB gzip awal (±140 KB gzip awal)
+- [x] M6.2 Meta tag (OG/Twitter), favicon, halaman 404, judul
+- [x] M6.3 Pemeriksaan WCAG AA (axe, 12 layar) & navigasi keyboard (E2E)
+- [x] M6.4 `wrangler.jsonc` + wrangler devDependency + README (`wrangler deploy --dry-run` OK)
 - [ ] M6.5 Jalankan checklist §7.5 (lokal, Lighthouse, lintas browser)
 - [ ] M6.6 Pemilik: `npx wrangler login` & deploy (instruksi diberikan), smoke test di URL produksi

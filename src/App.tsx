@@ -136,6 +136,10 @@ export function App() {
       </nav>
       <div
         key={screen}
+        // Area gulir bisa difokus agar bisa digulir dengan keyboard (WCAG 2.1.1).
+        tabIndex={screen === 'shipyard' ? undefined : 0}
+        role={screen === 'shipyard' ? undefined : 'region'}
+        aria-label={t(SCREENS.find((item) => item.id === screen)?.label ?? 'app.title')}
         className={`flex min-h-0 flex-1 ${screen === 'shipyard' ? '' : 'overflow-y-auto'}`}
       >
         <Suspense fallback={<p className="p-6 text-steel-400">{t('app.loading')}</p>}>

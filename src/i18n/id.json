@@ -749,5 +749,8 @@
   "glossary.repair.collision": "Perbaikan struktur lambung yang rusak akibat tabrakan atau kandas.",
   "glossary.repair.classSurvey": "Pemeriksaan berkala oleh badan klasifikasi agar sertifikat kapal tetap berlaku.",
   "topbar.mute": "Matikan suara",
-  "topbar.unmute": "Nyalakan suara"
+  "topbar.unmute": "Nyalakan suara",
+  "notFound.title": "Halaman tidak ditemukan",
+  "notFound.body": "Alamat ini tidak ada di galangan kami. Mungkin tautannya salah ketik atau sudah dipindah.",
+  "notFound.back": "Kembali ke My Shipyard"
 }

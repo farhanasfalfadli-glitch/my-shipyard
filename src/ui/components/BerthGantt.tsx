@@ -70,6 +70,7 @@ export function BerthGantt({ game }: { game: GameState }) {
                 );
               })}
               <div
+                role="img"
                 aria-label={t('gantt.today')}
                 className="absolute inset-y-0 w-0.5 bg-white"
                 style={{ left: pct(game.day) }}

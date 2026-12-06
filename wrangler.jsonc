@@ -1,0 +1,11 @@
+// Cloudflare Workers Static Assets, mode assets-only (tanpa Worker script). Brief §7.4.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "my-shipyard",
+  "compatibility_date": "2026-12-03",
+  "assets": {
+    "directory": "./dist",
+    // Game satu halaman: alamat apa pun dilayani index.html; aplikasi menampilkan 404 sendiri.
+    "not_found_handling": "single-page-application",
+  },
+}
