@@ -12,7 +12,22 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     trace: 'on-first-retry',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    // Checklist rilis §7.5 (lintas browser): `ALL_BROWSERS=1 npm run e2e`.
+    ...(process.env['ALL_BROWSERS']
+      ? [
+          // Uji fps memakai flag GPU khusus Chromium.
+          { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testIgnore: /performance/ },
+          { name: 'webkit', use: { ...devices['Desktop Safari'] }, testIgnore: /performance/ },
+          {
+            name: 'edge',
+            use: { ...devices['Desktop Edge'], channel: 'msedge' },
+            testIgnore: /performance/,
+          },
+        ]
+      : []),
+  ],
   webServer: {
     command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
